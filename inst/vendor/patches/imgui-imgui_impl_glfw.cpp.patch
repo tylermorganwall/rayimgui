@@ -1,0 +1,20 @@
+--- a/backends/imgui_impl_glfw.cpp
++++ b/backends/imgui_impl_glfw.cpp
+@@ -99,9 +99,6 @@
+ 
+ // Clang warnings with -Weverything
+ #if defined(__clang__)
+-#pragma clang diagnostic push
+-#pragma clang diagnostic ignored "-Wold-style-cast"     // warning: use of old-style cast
+-#pragma clang diagnostic ignored "-Wsign-conversion"    // warning: implicit conversion changes signedness
+ #endif
+ 
+ // GLFW
+@@ -1454,7 +1451,6 @@
+ //-----------------------------------------------------------------------------
+ 
+ #if defined(__clang__)
+-#pragma clang diagnostic pop
+ #endif
+ 
+ #endif // #ifndef IMGUI_DISABLE

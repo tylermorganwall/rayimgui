@@ -1,0 +1,3 @@
+useDynLib(rimguiconsumer, .registration = TRUE, .fixes = "C_")
+export(run_editor)
+export(validate_handle)

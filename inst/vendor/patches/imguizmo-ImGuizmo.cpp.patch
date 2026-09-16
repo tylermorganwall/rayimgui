@@ -1,0 +1,86 @@
+--- a/ImGuizmo.cpp
++++ b/ImGuizmo.cpp
+@@ -30,6 +30,7 @@
+ #include "imgui.h"
+ #include "imgui_internal.h"
+ #include "ImGuizmo.h"
++#include <cmath>
+ 
+ #if defined(_MSC_VER) || defined(__MINGW32__)
+ #include <malloc.h>
+@@ -960,7 +961,7 @@
+       gContext.mWidth = width;
+       gContext.mHeight = height;
+       gContext.mXMax = gContext.mX + gContext.mWidth;
+-      gContext.mYMax = gContext.mY + gContext.mXMax;
++      gContext.mYMax = gContext.mY + height; // rimgui: vertical viewport bound
+       gContext.mDisplayRatio = width / height;
+    }
+ 
+@@ -1953,12 +1954,14 @@
+          dirPlaneX.TransformVector(gContext.mModelLocal);
+          dirPlaneY.TransformVector(gContext.mModelLocal);
+ 
+-         const float len = IntersectRayPlane(gContext.mRayOrigin, gContext.mRayVector, BuildPlan(gContext.mModelLocal.v.position, dirAxis));
+-         vec_t posOnPlan = gContext.mRayOrigin + gContext.mRayVector * len;
++         // rimgui: pick the visible screen segment, not a ray projected onto
++         // an axis-normal plane (which can intersect at the camera itself).
++         if (!belowAxisLimit || isAxisMasked)
++            continue;
+ 
+          const float startOffset = Contains(op, static_cast<OPERATION>(TRANSLATE_X << i)) ? 1.0f : 0.1f;
+          const float endOffset = Contains(op, static_cast<OPERATION>(TRANSLATE_X << i)) ? 1.4f : 1.0f;
+-         const ImVec2 posOnPlanScreen = worldToPos(posOnPlan, gContext.mViewProjection);
++         const ImVec2 posOnPlanScreen = io.MousePos;
+          const ImVec2 axisStartOnScreen = worldToPos(gContext.mModelLocal.v.position + dirAxis * gContext.mScreenFactor * startOffset, gContext.mViewProjection);
+          const ImVec2 axisEndOnScreen = worldToPos(gContext.mModelLocal.v.position + dirAxis * gContext.mScreenFactor * endOffset, gContext.mViewProjection);
+ 
+@@ -2290,13 +2293,25 @@
+          }
+          if (CanActivate() && type != MT_NONE)
+          {
++            // rimgui: use a plane containing the scale axis and facing the
++            // camera. A fixed local-axis plane can be edge-on to the mouse ray.
++            vec_t planeNormal = -gContext.mCameraDir;
++            if (type >= MT_SCALE_X && type <= MT_SCALE_Z)
++            {
++               const vec_t& axis = gContext.mModelLocal.component[type - MT_SCALE_X];
++               const vec_t toCamera = gContext.mIsOrthographic ? -gContext.mCameraDir :
++                  Normalized(gContext.mCameraEye - gContext.mModelLocal.v.position);
++               planeNormal = toCamera - axis * Dot(axis, toCamera);
++               if (planeNormal.LengthSq() <= FLT_EPSILON)
++                  return false;
++               planeNormal.Normalize();
++            }
++            if (fabsf(Dot(planeNormal, gContext.mRayVector)) < FLT_EPSILON)
++               return false;
+             gContext.mbUsing = true;
+             gContext.mEditingID = gContext.GetCurrentID();
+             gContext.mCurrentOperation = type;
+-            const vec_t movePlanNormal[] = { gContext.mModelLocal.v.up, gContext.mModelLocal.v.dir, gContext.mModelLocal.v.right, gContext.mModelLocal.v.dir, gContext.mModelLocal.v.up, gContext.mModelLocal.v.right, -gContext.mCameraDir };
+-            // pickup plan
+-
+-            gContext.mTranslationPlan = BuildPlan(gContext.mModelLocal.v.position, movePlanNormal[type - MT_SCALE_X]);
++            gContext.mTranslationPlan = BuildPlan(gContext.mModelLocal.v.position, planeNormal);
+             const float len = IntersectRayPlane(gContext.mRayOrigin, gContext.mRayVector, gContext.mTranslationPlan);
+             gContext.mTranslationPlanOrigin = gContext.mRayOrigin + gContext.mRayVector * len;
+             gContext.mMatrixOrigin = gContext.mModelLocal.v.position;
+@@ -2328,9 +2343,15 @@
+             delta = axisValue * lengthOnAxis;
+ 
+             vec_t baseVector = gContext.mTranslationPlanOrigin - gContext.mModelLocal.v.position;
+-            float ratio = Dot(axisValue, baseVector + delta) / Dot(axisValue, baseVector);
+-
+-            gContext.mScale[axisIndex] = max(ratio, 0.001f);
++            // rimgui: retain the last scale for a degenerate intersection.
++            const float divisor = Dot(axisValue, baseVector);
++            if (fabsf(divisor) > FLT_EPSILON * fabsf(gContext.mScreenFactor) &&
++                fabsf(gContext.mTranslationPlan.Dot3(gContext.mRayVector)) > FLT_EPSILON)
++            {
++               const float ratio = Dot(axisValue, baseVector + delta) / divisor;
++               if (std::isfinite(ratio))
++                  gContext.mScale[axisIndex] = max(ratio, 0.001f);
++            }
+          }
+          else
+          {

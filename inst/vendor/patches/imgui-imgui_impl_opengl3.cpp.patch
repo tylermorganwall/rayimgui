@@ -1,0 +1,142 @@
+--- a/backends/imgui_impl_opengl3.cpp
++++ b/backends/imgui_impl_opengl3.cpp
+@@ -119,6 +119,7 @@
+ #include "imgui.h"
+ #ifndef IMGUI_DISABLE
+ #include "imgui_impl_opengl3.h"
++#include "renderer_diagnostics.h"
+ #include <stdio.h>
+ #include <stdint.h>     // intptr_t
+ #if defined(__APPLE__)
+@@ -127,20 +128,8 @@
+ 
+ // Clang/GCC warnings with -Weverything
+ #if defined(__clang__)
+-#pragma clang diagnostic push
+-#pragma clang diagnostic ignored "-Wunknown-warning-option" // warning: ignore unknown flags
+-#pragma clang diagnostic ignored "-Wold-style-cast"         // warning: use of old-style cast
+-#pragma clang diagnostic ignored "-Wsign-conversion"        // warning: implicit conversion changes signedness
+-#pragma clang diagnostic ignored "-Wunused-macros"          // warning: macro is not used
+-#pragma clang diagnostic ignored "-Wnonportable-system-include-path"
+-#pragma clang diagnostic ignored "-Wcast-function-type"     // warning: cast between incompatible function types (for loader)
+ #endif
+ #if defined(__GNUC__)
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wpragmas"                  // warning: unknown option after '#pragma GCC diagnostic' kind
+-#pragma GCC diagnostic ignored "-Wunknown-warning-option"   // warning: unknown warning group 'xxx'
+-#pragma GCC diagnostic ignored "-Wcast-function-type"       // warning: cast between incompatible function types (for loader)
+-#pragma GCC diagnostic ignored "-Wstrict-overflow"          // warning: assuming signed overflow does not occur when simplifying division / ..when changing X +- C1 cmp C2 to X cmp C2 -+ C1
+ #endif
+ 
+ // GL includes
+@@ -218,7 +207,7 @@
+ //#define IMGUI_IMPL_OPENGL_DEBUG
+ #ifdef IMGUI_IMPL_OPENGL_DEBUG
+ #include <stdio.h>
+-#define GL_CALL(_CALL)      do { _CALL; GLenum gl_err = glGetError(); if (gl_err != 0) fprintf(stderr, "GL error 0x%x returned from '%s'.\n", gl_err, #_CALL); } while (0)  // Call with error check
++#define GL_CALL(_CALL)      do { _CALL; GLenum gl_err = glGetError(); if (gl_err != 0) rimgui_renderer_diagnostic( "GL error 0x%x returned from '%s'.\n", gl_err, #_CALL); } while (0)  // Call with error check
+ #else
+ #define GL_CALL(_CALL)      _CALL   // Call without error check
+ #endif
+@@ -290,9 +279,9 @@
+ {
+     // Initialize our loader
+ #ifdef IMGUI_IMPL_OPENGL_LOADER_IMGL3W
+-    if (glGetIntegerv == nullptr && imgl3wInit() != 0)
+-    {
+-        fprintf(stderr, "Failed to initialize OpenGL loader!\n");
++    if (glGetIntegerv == nullptr && imgl3wInit2(rimgui_gl_get_proc) != 0)
++    {
++        rimgui_renderer_diagnostic( "Failed to initialize OpenGL loader!\n");
+         return false;
+     }
+ #endif
+@@ -747,13 +736,13 @@
+     glGetShaderiv(handle, GL_COMPILE_STATUS, &status);
+     glGetShaderiv(handle, GL_INFO_LOG_LENGTH, &log_length);
+     if ((GLboolean)status == GL_FALSE)
+-        fprintf(stderr, "ERROR: ImGui_ImplOpenGL3_CreateDeviceObjects: failed to compile %s! With GLSL: %s\n", desc, bd->GlslVersionString);
++        rimgui_renderer_diagnostic( "ERROR: ImGui_ImplOpenGL3_CreateDeviceObjects: failed to compile %s! With GLSL: %s\n", desc, bd->GlslVersionString);
+     if (log_length > 1)
+     {
+         ImVector<char> buf;
+         buf.resize((int)(log_length + 1));
+         glGetShaderInfoLog(handle, log_length, nullptr, (GLchar*)buf.begin());
+-        fprintf(stderr, "%s\n", buf.begin());
++        rimgui_renderer_diagnostic( "%s\n", buf.begin());
+     }
+     return (GLboolean)status == GL_TRUE;
+ }
+@@ -766,13 +755,13 @@
+     glGetProgramiv(handle, GL_LINK_STATUS, &status);
+     glGetProgramiv(handle, GL_INFO_LOG_LENGTH, &log_length);
+     if ((GLboolean)status == GL_FALSE)
+-        fprintf(stderr, "ERROR: ImGui_ImplOpenGL3_CreateDeviceObjects: failed to link %s! With GLSL %s\n", desc, bd->GlslVersionString);
++        rimgui_renderer_diagnostic( "ERROR: ImGui_ImplOpenGL3_CreateDeviceObjects: failed to link %s! With GLSL %s\n", desc, bd->GlslVersionString);
+     if (log_length > 1)
+     {
+         ImVector<char> buf;
+         buf.resize((int)(log_length + 1));
+         glGetProgramInfoLog(handle, log_length, nullptr, (GLchar*)buf.begin());
+-        fprintf(stderr, "%s\n", buf.begin());
++        rimgui_renderer_diagnostic( "%s\n", buf.begin());
+     }
+     return (GLboolean)status == GL_TRUE;
+ }
+@@ -928,26 +917,42 @@
+     GL_CALL(vert_handle = glCreateShader(GL_VERTEX_SHADER));
+     glShaderSource(vert_handle, 2, vertex_shader_with_version, nullptr);
+     glCompileShader(vert_handle);
+-    CheckShader(vert_handle, "vertex shader");
++    bool shaders_ok = CheckShader(vert_handle, "vertex shader");
+ 
+     const GLchar* fragment_shader_with_version[2] = { bd->GlslVersionString, fragment_shader };
+     GLuint frag_handle;
+     GL_CALL(frag_handle = glCreateShader(GL_FRAGMENT_SHADER));
+     glShaderSource(frag_handle, 2, fragment_shader_with_version, nullptr);
+     glCompileShader(frag_handle);
+-    CheckShader(frag_handle, "fragment shader");
++    shaders_ok = CheckShader(frag_handle, "fragment shader") && shaders_ok;
+ 
+     // Link
+     bd->ShaderHandle = glCreateProgram();
+     glAttachShader(bd->ShaderHandle, vert_handle);
+     glAttachShader(bd->ShaderHandle, frag_handle);
+     glLinkProgram(bd->ShaderHandle);
+-    CheckProgram(bd->ShaderHandle, "shader program");
++    shaders_ok = CheckProgram(bd->ShaderHandle, "shader program") && shaders_ok;
+ 
+     glDetachShader(bd->ShaderHandle, vert_handle);
+     glDetachShader(bd->ShaderHandle, frag_handle);
+     glDeleteShader(vert_handle);
+     glDeleteShader(frag_handle);
++
++    // rimgui: reject failed shaders after deleting both temporary shaders.
++    if (!shaders_ok)
++    {
++        glDeleteProgram(bd->ShaderHandle);
++        bd->ShaderHandle = 0;
++        glBindTexture(GL_TEXTURE_2D, last_texture);
++        glBindBuffer(GL_ARRAY_BUFFER, last_array_buffer);
++#ifdef IMGUI_IMPL_OPENGL_MAY_HAVE_BIND_BUFFER_PIXEL_UNPACK
++        if (bd->GlVersion >= 210) glBindBuffer(GL_PIXEL_UNPACK_BUFFER, last_pixel_unpack_buffer);
++#endif
++#ifdef IMGUI_IMPL_OPENGL_USE_VERTEX_ARRAY
++        glBindVertexArray(last_vertex_array);
++#endif
++        return false;
++    }
+ 
+     bd->AttribLocationTex = glGetUniformLocation(bd->ShaderHandle, "Texture");
+     bd->AttribLocationProjMtx = glGetUniformLocation(bd->ShaderHandle, "ProjMtx");
+@@ -1014,10 +1019,8 @@
+ //-----------------------------------------------------------------------------
+ 
+ #if defined(__GNUC__)
+-#pragma GCC diagnostic pop
+ #endif
+ #if defined(__clang__)
+-#pragma clang diagnostic pop
+ #endif
+ 
+ #endif // #ifndef IMGUI_DISABLE

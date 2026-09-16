@@ -1,0 +1,19 @@
+--- a/imstb_textedit.h
++++ b/imstb_textedit.h
+@@ -1411,8 +1411,6 @@
+ }
+ 
+ #if defined(__GNUC__) || defined(__clang__)
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-qual"
+ #endif
+ 
+ static int stb_textedit_paste(IMSTB_TEXTEDIT_STRING *str, STB_TexteditState *state, IMSTB_TEXTEDIT_CHARTYPE const *ctext, int len)
+@@ -1421,7 +1419,6 @@
+ }
+ 
+ #if defined(__GNUC__) || defined(__clang__)
+-#pragma GCC diagnostic pop
+ #endif
+ 
+ #endif//IMSTB_TEXTEDIT_IMPLEMENTATION

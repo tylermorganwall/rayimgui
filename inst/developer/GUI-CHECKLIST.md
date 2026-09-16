@@ -1,0 +1,26 @@
+# Manual native frontend acceptance
+
+Record OS, architecture, R/frontend version, GPU/driver, date, and logs. A Linux
+Xvfb job is not evidence for macOS or Windows. Rscript lifecycle checks here do
+not complete RStudio, R.app, Rgui or terminal-R interactive checks.
+
+- [ ] Terminal R: open, type, close, reopen; interrupt while idle and while dragging.
+- [ ] RStudio: preserve menus, application delegate, project working directory,
+      plots/device behavior and keyboard shortcuts after close.
+- [ ] R.app/Rgui: the same lifecycle and ownership checks.
+- [ ] Resize, minimize/restore, close from OS chrome, re-open after failure.
+- [ ] Move between different-DPI monitors; verify texture and gizmo alignment.
+- [ ] Text focus, Unicode text input, command/control shortcuts, IME composition.
+- [ ] Drag outside window and release; switch applications while dragging.
+- [ ] Rotate/scale/translate asymmetric object: positive rotation direction,
+      perspective and orthographic camera, local/world mode, snapping.
+- [ ] Escape cancels to original matrix; release produces one commit.
+- [ ] Background picking/camera motion blocked by panels, popups and gizmos.
+- [ ] Simulated renderer failure and partial initialization clean up; next open works.
+- [ ] Close, release handle, unload consumer/provider, reload, and use again.
+- [ ] No imgui.ini, log files, changed working directory or shell launches.
+
+The custom platform adapter currently lacks system clipboard and full IME
+placement support. These are explicit remaining native usability tasks.
+Limit runs with `demo_editor(frames=600L)` and use a separate process timeout for
+automated smoke tests. Do not run interactive sessions in normal CRAN checks.

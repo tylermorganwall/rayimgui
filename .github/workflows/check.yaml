@@ -1,0 +1,82 @@
+name: provider-and-consumer
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, r: release, compiler: gcc}
+          - {os: ubuntu-latest, r: devel, compiler: clang}
+          - {os: windows-latest, r: release, compiler: rtools}
+          - {os: windows-latest, r: devel, compiler: rtools}
+          - {os: macos-14, r: release, compiler: clang}
+          - {os: macos-15-intel, r: release, compiler: clang}
+    runs-on: ${{ matrix.os }}
+    env:
+      MAKEFLAGS: -j2
+      RIMGUI_GUI: none
+      _R_CHECK_FORCE_SUGGESTS_: "false"
+      R_KEEP_PKG_SOURCE: yes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.r }}
+          use-public-rspm: true
+      - name: Linux native prerequisites (CI, never package installation)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev xvfb clang
+      - name: Clang toolchain
+        if: matrix.compiler == 'clang' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p ~/.R
+          printf 'CC=clang\nCXX=clang++\n' > ~/.R/Makevars
+      - name: Vendor and copied protocol integrity
+        shell: bash
+        run: |
+          python3 tools/verify-vendor.py
+          python3 tools/regenerate-loader.py
+          python3 tools/regenerate-mappings.py
+          python3 tools/sync-consumer.py --check
+      - name: Independent optional consumer (separate R processes)
+        shell: bash
+        run: Rscript --vanilla tools/optional-consumer.R
+      - name: Build source and check headless core
+        shell: bash
+        run: |
+          R CMD build .
+          R CMD check --as-cran rimgui_0.0.3.tar.gz
+      - name: Native backend compilation and headless core
+        shell: bash
+        env:
+          RIMGUI_GUI: glfw
+        run: |
+          mkdir -p native-library
+          R CMD INSTALL --preclean --library=native-library rimgui_0.0.3.tar.gz
+          R_LIBS=native-library Rscript --vanilla tests/core.R
+      - name: Native build without a display is classified as unavailable
+        if: runner.os == 'Linux'
+        shell: bash
+        run: env -u DISPLAY R_LIBS=native-library Rscript --vanilla -e 'stopifnot(rimgui::build_info()$native, rimgui::capabilities(TRUE)$status == 4L)'
+      - name: Linux virtual-display native lifecycle (not other host frontends)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: xvfb-run -a env R_LIBS=native-library Rscript --vanilla tools/native-smoke.R
+      - name: Address and undefined-behavior sanitizers
+        if: runner.os == 'Linux' && matrix.compiler == 'clang'
+        shell: bash
+        run: python3 tools/sanitizers.py
+      - name: Preserve reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checks-${{ matrix.os }}-${{ matrix.r }}-${{ matrix.compiler }}
+          path: |
+            *.Rcheck
+            rimgui_*.tar.gz
+  # Actual RStudio/R.app/Rgui and mixed-DPI acceptance is manual; see checklist.

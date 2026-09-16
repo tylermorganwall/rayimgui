@@ -1,0 +1,6 @@
+useDynLib(rimgui, .registration = TRUE, .fixes = "C_")
+export(acquire_api)
+export(release_api)
+export(capabilities)
+export(build_info)
+export(demo_editor)

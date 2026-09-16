@@ -1,0 +1,559 @@
+#include "internal.h"
+#include "imgui_internal.h"
+#include "ImGuizmo.h"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <cstdio>
+#include <limits>
+#include <cstdlib>
+
+void rimgui_assert_failed(const char *expression, const char *file, int line) {
+    static thread_local char message[512];
+    std::snprintf(message,sizeof(message),"Private ImGui assertion: %s (%s:%d); close this session",expression,file,line);
+    throw rimgui::Failure(RIMGUI_INTERNAL, message);
+}
+
+namespace rimgui {
+static std::thread::id owner;
+static std::unique_ptr<Session> current;
+static uint64_t next_id = 1;
+static int32_t failure_point = 0;
+static void *allocate(size_t size, void *) {
+    void *p = std::malloc(size ? size : 1);
+    if (!p) throw std::bad_alloc();
+    return p;
+}
+static void deallocate(void *p, void *) { std::free(p); }
+void initialize() {
+    owner = std::this_thread::get_id();
+    ImGui::SetAllocatorFunctions(allocate, deallocate);
+}
+void inject_failure(int32_t point) { failure_point = point; }
+bool take_failure(int32_t point) {
+    if(failure_point!=point)return false;
+    failure_point=0;return true;
+}
+void fault(int32_t point) {
+    if (take_failure(point)) {
+        if (point == 1) throw std::bad_alloc();
+        throw Failure(point == 2 ? RIMGUI_BACKEND_INIT : RIMGUI_INTERNAL,
+                      "Injected provider failure");
+    }
+}
+int32_t error(rimgui_error_v1 *e, int32_t code, const char *message) noexcept {
+    if (e && e->struct_size >= sizeof(*e)) {
+        e->code = code;
+        if (e->message && e->capacity && e->message != message) {
+            std::snprintf(e->message, e->capacity, "%s", message ? message : "");
+        }
+    }
+    return code;
+}
+template<class F> static int32_t boundary(rimgui_error_v1 *e, F f) noexcept {
+    try {
+        require(owner == std::this_thread::get_id(), RIMGUI_WRONG_THREAD,
+                "GUI calls must run on R's execution thread");
+        f();
+        return error(e, RIMGUI_OK, "");
+    } catch (const Failure &x) { return error(e, x.code, x.what()); }
+      catch (const std::bad_alloc &) { return error(e, RIMGUI_MEMORY, "Native allocation failed"); }
+      catch (const std::exception &x) { return error(e, RIMGUI_INTERNAL, x.what()); }
+      catch (...) { return error(e, RIMGUI_INTERNAL, "Unknown native exception"); }
+}
+template<class T> static void structure(const T *p) {
+    require(p && p->struct_size >= sizeof(T), RIMGUI_INVALID, "Missing or truncated structure");
+}
+static uint64_t identifier() {
+    require(next_id != UINT64_MAX, RIMGUI_LIMIT, "Handle generation exhausted");
+    return next_id++;
+}
+static Session &session(uint64_t handle, int phase = -1) {
+    require(current && handle && current->id == handle, RIMGUI_STALE, "Closed or foreign session handle");
+    if (phase >= 0) {
+        require(current->dispatch == (phase == 1), RIMGUI_PHASE,
+                phase ? "Operation requires a native draw callback" : "Operation requires an idle session");
+        require(!current->poisoned, RIMGUI_INTERNAL, "Failed frame; close the session");
+    }
+    ImGui::SetCurrentContext(current->context);
+    return *current;
+}
+static std::string string(const char *p, uint32_t size) {
+    require(size <= 1048576 && (p || size == 0), RIMGUI_INVALID, "Invalid UTF-8 text buffer");
+    require(!size || !std::memchr(p, '\0', size), RIMGUI_INVALID, "Embedded NUL in label");
+    return size ? std::string(p, size) : std::string();
+}
+static void dispose(Session &s) noexcept {
+    s.callbacks.clear();
+    ImGui::SetCurrentContext(s.context);
+    ImGuizmo::Enable(false);
+    for (auto &entry : s.textures) s.backend->destroy(entry.second);
+    s.textures.clear();
+    if (s.backend) s.backend->shutdown();
+    if (s.context) {
+        try { ImGui::DestroyContext(s.context); } catch (...) { /* No callback or R entry during cleanup. */ }
+        s.context = nullptr;
+    }
+    ImGuizmo::SetImGuiContext(nullptr);
+}
+void teardown() noexcept {
+    if (current) { dispose(*current); current.reset(); }
+}
+
+static int32_t open_session(const rimgui_session_desc_v1 *desc, uint64_t *out, rimgui_error_v1 *e) {
+    return boundary(e, [&] {
+        structure(desc);
+        require(out && *out == 0, RIMGUI_INVALID, "Output session must be a zero-initialized handle");
+        require(!current, RIMGUI_BUSY, "Only one session is supported");
+        require(!(desc->flags & ~(RIMGUI_HEADLESS | RIMGUI_HIDDEN)), RIMGUI_INVALID, "Unknown session flags");
+        require(desc->width > 0 && desc->height > 0 && desc->width <= 16384 && desc->height <= 16384,
+                RIMGUI_INVALID, "Window dimensions must be between 1 and 16384");
+        auto title = string(desc->title, desc->title_length);
+        auto s = std::make_unique<Session>();
+        s->headless = (desc->flags & RIMGUI_HEADLESS) != 0;
+        if (s->headless) s->backend = none_backend();
+        else {
+#if RIMGUI_NATIVE
+            s->backend = glfw_backend();
+#else
+            throw Failure(RIMGUI_BACKEND_NOT_BUILT, "Native backend not built; install with --with-gui=glfw");
+#endif
+        }
+        try {
+            fault(1);
+            s->context = ImGui::CreateContext();
+            ImGuizmo::SetImGuiContext(s->context);
+            auto &io = ImGui::GetIO();
+            io.IniFilename = nullptr; io.LogFilename = nullptr;
+            io.ConfigFlags = ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
+            io.ConfigWindowsMoveFromTitleBarOnly = true;
+            io.ConfigErrorRecoveryEnableAssert = true;
+            io.ConfigErrorRecoveryEnableDebugLog = false;
+            io.ConfigErrorRecoveryEnableTooltip = false;
+            ImGui::StyleColorsDark();
+            s->backend->open(title, desc->width, desc->height, (desc->flags & RIMGUI_HIDDEN) != 0);
+            fault(2);
+            s->id = identifier();
+            s->previous = std::chrono::steady_clock::now();
+            s->backend->leave();
+            *out = s->id;
+            current = std::move(s);
+        } catch (...) { dispose(*s); throw; }
+    });
+}
+static int32_t close_session(uint64_t *handle, rimgui_error_v1 *e) {
+    return boundary(e, [&] {
+        require(handle, RIMGUI_INVALID, "NULL handle address");
+        if (!*handle) return;
+        auto &s = session(*handle);
+        require(!s.dispatch, RIMGUI_PHASE, "Cannot close during callback dispatch");
+        dispose(s); current.reset(); *handle = 0;
+    });
+}
+static int32_t register_callback(uint64_t handle, const rimgui_callback_v1 *desc,
+                                 uint64_t *out, rimgui_error_v1 *e) {
+    return boundary(e, [&] {
+        auto &s = session(handle, 0); structure(desc);
+        require(out && !*out && desc->draw_ui, RIMGUI_INVALID, "Invalid callback or output handle");
+        require(desc->abi_major == 1, RIMGUI_ABI, "Unsupported callback ABI");
+        require(s.callbacks.size() < 128, RIMGUI_LIMIT, "At most 128 callbacks per session");
+        auto id = identifier(); s.callbacks.push_back({id, *desc}); *out = id;
+    });
+}
+static int32_t unregister_callback(uint64_t handle, uint64_t *callback, rimgui_error_v1 *e) {
+    return boundary(e, [&] {
+        auto &s = session(handle, 0);
+        require(callback, RIMGUI_INVALID, "NULL callback handle address");
+        if (!*callback) return;
+        auto it = std::find_if(s.callbacks.begin(), s.callbacks.end(),
+                               [&](const Callback &x) { return x.id == *callback; });
+        require(it != s.callbacks.end(), RIMGUI_STALE, "Expired callback handle");
+        s.callbacks.erase(it); *callback = 0;
+    });
+}
+static void end_scope(Session &s, uint32_t kind) {
+    require(!s.scopes.empty() && s.scopes.back().kind == kind, RIMGUI_PHASE, "Mismatched Begin/End operation");
+    auto scope = s.scopes.back();
+    if (scope.active) {
+        switch (kind) {
+        case RIMGUI_WINDOW_BEGIN: ImGui::End(); break;
+        case RIMGUI_CHILD_BEGIN: ImGui::EndChild(); break;
+        case RIMGUI_ID_PUSH: ImGui::PopID(); break;
+        case RIMGUI_TREE_BEGIN: ImGui::TreePop(); break;
+        case RIMGUI_MENU_BAR_BEGIN: ImGui::EndMenuBar(); break;
+        case RIMGUI_MENU_BEGIN: ImGui::EndMenu(); break;
+        case RIMGUI_DISABLED_BEGIN: ImGui::EndDisabled(); break;
+        }
+    }
+    s.scopes.pop_back();
+}
+static int32_t step(uint64_t handle, rimgui_step_v1 *out, rimgui_error_v1 *e) {
+    return boundary(e, [&] {
+        auto &s = session(handle, 0); structure(out);
+        bool frame_started = false;
+        s.has_viewport = false;
+        s.gizmo_drawn = false;
+        auto now = std::chrono::steady_clock::now();
+        double dt = std::chrono::duration<double>(now - s.previous).count();
+        s.previous = now;
+        auto &io = ImGui::GetIO();
+        io.DeltaTime = static_cast<float>(std::max(0.000001, std::min(dt, 0.25)));
+        try {
+            s.backend->begin();
+            ImGui::NewFrame(); frame_started = true;
+            ImGuizmo::BeginFrame();
+            ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
+            s.dispatch = true;
+            for (auto &cb : s.callbacks) {
+                int32_t status;
+                try { status = cb.desc.draw_ui(api(), handle, cb.desc.userdata, e); }
+                catch (...) { throw Failure(RIMGUI_CALLBACK_ERROR, "Consumer exception escaped its callback thunk"); }
+                require(status == RIMGUI_OK, RIMGUI_CALLBACK_ERROR,
+                        e && e->struct_size >= sizeof(*e) && e->message && e->capacity && e->message[0] ? e->message : "Native draw callback returned an error");
+                require(s.scopes.empty(), RIMGUI_PHASE, "Callback left Begin/End operations unmatched");
+            }
+            // A hidden viewport or deselected object submits no gizmo. Stop
+            // capture now; never retain or dereference a borrowed model pointer.
+            if(!s.gizmo_drawn) {
+                ImGuizmo::Enable(false);
+                s.gizmo_active=false;
+                s.gizmo_id=0;
+            }
+            s.dispatch = false;
+            ImGui::Render(); frame_started = false;
+            fault(3);
+            s.backend->present();
+            s.backend->leave();
+            out->close_requested = s.close_requested || s.backend->closing();
+            out->frame = ++s.frame; out->delta_seconds = dt;
+            out->width = io.DisplaySize.x; out->height = io.DisplaySize.y;
+            out->framebuffer_scale_x = io.DisplayFramebufferScale.x;
+            out->framebuffer_scale_y = io.DisplayFramebufferScale.y;
+            out->focused = s.backend->focused(); out->want_keyboard = io.WantCaptureKeyboard;
+        } catch (...) {
+            s.dispatch = false; s.poisoned = true; s.close_requested = true;
+            if (frame_started) {
+                try {
+                    while (!s.scopes.empty()) end_scope(s, s.scopes.back().kind);
+                    ImGui::EndFrame();
+                } catch (...) {}
+            }
+            s.backend->leave();
+            throw;
+        }
+    });
+}
+static int32_t request_close(uint64_t h, rimgui_error_v1 *e) {
+    return boundary(e, [&] { session(h).close_requested = true; });
+}
+static Texture &texture(Session &s, uint64_t id) {
+    auto it = s.textures.find(id);
+    require(it != s.textures.end(), RIMGUI_STALE, "Stale or foreign texture handle");
+    return it->second;
+}
+const Texture &test_texture(uint64_t h, uint64_t id) { return texture(session(h),id); }
+static void image_update(Session &s, Texture &tex, const rimgui_image_v1 *image) {
+    structure(image);
+    require(image->width && image->height && image->width <= 16384 && image->height <= 16384,
+            RIMGUI_INVALID, "Image dimensions must be between 1 and 16384");
+    require(image->origin == RIMGUI_TOP_LEFT || image->origin == RIMGUI_BOTTOM_LEFT, RIMGUI_INVALID, "Unknown pixel origin");
+    require(image->channels == RIMGUI_RGBA || image->channels == RIMGUI_BGRA, RIMGUI_INVALID, "Unknown channel order");
+    require(image->alpha == RIMGUI_OPAQUE || image->alpha == RIMGUI_STRAIGHT, RIMGUI_INVALID, "Unknown alpha convention");
+    require(image->color_space == RIMGUI_DISPLAY_ENCODED, RIMGUI_INVALID, "Only display-encoded RGBA8 is supported");
+    uint64_t row = uint64_t(image->width) * 4;
+    require(image->row_stride >= row && image->pixels, RIMGUI_INVALID, "Invalid image stride or pixels");
+    require(image->height == 1 || image->row_stride <= (UINT64_MAX - row) / (image->height - 1), RIMGUI_INVALID, "Image stride overflow");
+    uint64_t needed = image->row_stride * (image->height - 1) + row;
+    require(needed <= image->buffer_length && needed <= SIZE_MAX, RIMGUI_INVALID, "Image buffer too short or too large");
+    bool resized = tex.width != image->width || tex.height != image->height;
+    if (!resized && tex.version == image->version) return;
+    fault(1);
+    // Convert to tightly packed top-left RGBA. Never retain the caller's buffer.
+    std::vector<uint8_t> pixels(static_cast<size_t>(row * image->height));
+    for (uint32_t y = 0; y < image->height; ++y) {
+        uint32_t source_y = image->origin == RIMGUI_TOP_LEFT ? y : image->height - 1 - y;
+        auto src = image->pixels + static_cast<size_t>(source_y * image->row_stride);
+        auto dst = pixels.data() + y * row;
+        std::memcpy(dst, src, static_cast<size_t>(row));
+        for (uint32_t x = 0; x < image->width; ++x) {
+            if (image->channels == RIMGUI_BGRA) std::swap(dst[4*x], dst[4*x+2]);
+            if (image->alpha == RIMGUI_OPAQUE) dst[4*x+3] = 255;
+        }
+    }
+    Texture next;
+    next.width = image->width; next.height = image->height;
+    next.version = image->version; next.pixels = std::move(pixels); next.gpu = tex.gpu;
+    try { s.backend->upload(next, resized); }
+    catch (...) { if (next.gpu && next.gpu != tex.gpu) s.backend->destroy(next); throw; }
+    tex = std::move(next);
+}
+static int32_t texture_create(uint64_t h, const rimgui_image_v1 *image, uint64_t *out, rimgui_error_v1 *e) {
+    return boundary(e, [&] {
+        auto &s = session(h, 0);
+        require(out && !*out, RIMGUI_INVALID, "Texture output must be a zero-initialized handle");
+        require(s.textures.size() < 128, RIMGUI_LIMIT, "At most 128 textures");
+        auto id = identifier();
+        auto it = s.textures.emplace(id, Texture()).first;
+        try { image_update(s, it->second, image); }
+        catch (...) { s.backend->destroy(it->second); s.textures.erase(it); throw; }
+        *out = id;
+    });
+}
+static int32_t texture_update(uint64_t h, uint64_t t, const rimgui_image_v1 *image, rimgui_error_v1 *e) {
+    return boundary(e, [&] { auto &s = session(h, 0); image_update(s, texture(s, t), image); });
+}
+static int32_t texture_destroy(uint64_t h, uint64_t *t, rimgui_error_v1 *e) {
+    return boundary(e, [&] {
+        auto &s = session(h, 0); require(t, RIMGUI_INVALID, "NULL texture handle address");
+        if (!*t) return;
+        s.backend->destroy(texture(s, *t)); s.textures.erase(*t); *t = 0;
+    });
+}
+static uint32_t item_flags(bool changed) {
+    uint32_t flags = changed ? RIMGUI_CHANGED | RIMGUI_UPDATE : 0;
+    if (ImGui::IsItemActive()) flags |= RIMGUI_ACTIVE;
+    if (ImGui::IsItemHovered()) flags |= RIMGUI_HOVERED;
+    if (ImGui::IsItemActivated()) flags |= RIMGUI_BEGIN;
+    if (ImGui::IsItemDeactivated()) flags |= RIMGUI_DEACTIVATED;
+    if (ImGui::IsItemDeactivatedAfterEdit()) flags |= RIMGUI_COMMIT;
+    if (ImGui::IsItemVisible()) flags |= RIMGUI_VISIBLE;
+    return flags;
+}
+static void numeric(const rimgui_widget_v1 &w, bool integer) {
+    require(w.count > 0 && w.count <= 4 && (integer ? w.integers != nullptr : w.numbers != nullptr), RIMGUI_INVALID, "Numeric widget requires 1..4 values");
+    require(std::isfinite(w.minimum) && std::isfinite(w.maximum) && std::isfinite(w.speed) && w.speed >= 0 && w.speed <= 1e6,
+            RIMGUI_INVALID, "Invalid numeric bounds or speed");
+    if (!integer) for (uint32_t i=0; i<w.count; ++i) require(std::isfinite(w.numbers[i]), RIMGUI_INVALID, "Non-finite widget value");
+}
+static int32_t widget(uint64_t h, rimgui_widget_v1 *w, rimgui_item_v1 *result, rimgui_error_v1 *e) {
+    return boundary(e, [&] {
+        auto &s = session(h, 1); structure(w); structure(result);
+        result->flags = 0;
+        require(w->kind >= 1 && w->kind <= RIMGUI_TOOLTIP, RIMGUI_INVALID, "Unknown widget kind");
+        require(!(w->options & ~(RIMGUI_WINDOW_MENU_BAR|RIMGUI_WINDOW_POSITION)), RIMGUI_INVALID, "Unknown widget option");
+        require(std::isfinite(w->width) && std::isfinite(w->height) && std::isfinite(w->x) && std::isfinite(w->y), RIMGUI_INVALID, "Invalid widget size or position");
+        auto label = string(w->label, w->label_length);
+        char suffix[32]; std::snprintf(suffix, sizeof(suffix), "###%llu", static_cast<unsigned long long>(w->id));
+        std::string stable = label + suffix;
+        bool changed = false, visible = true, has_item = true;
+        // Reserve before Begin so allocation failure cannot strand a scope.
+        if (s.scopes.capacity() < s.scopes.size() + 1) s.scopes.reserve(s.scopes.size() + 16);
+        switch (w->kind) {
+        case RIMGUI_WINDOW_BEGIN:
+            if(w->options & RIMGUI_WINDOW_POSITION) ImGui::SetNextWindowPos(ImVec2(w->x,w->y),ImGuiCond_FirstUseEver);
+            if (w->width > 0 && w->height > 0) ImGui::SetNextWindowSize(ImVec2(w->width,w->height), ImGuiCond_FirstUseEver);
+            visible = ImGui::Begin(stable.c_str(), nullptr, (w->options & RIMGUI_WINDOW_MENU_BAR) ? ImGuiWindowFlags_MenuBar : 0);
+            s.scopes.push_back({w->kind, true}); has_item = false; break;
+        case RIMGUI_WINDOW_END: end_scope(s, RIMGUI_WINDOW_BEGIN); has_item = false; break;
+        case RIMGUI_CHILD_BEGIN:
+            visible = ImGui::BeginChild(stable.c_str(), ImVec2(w->width, w->height));
+            s.scopes.push_back({w->kind, true}); has_item = false; break;
+        case RIMGUI_CHILD_END: end_scope(s, RIMGUI_CHILD_BEGIN); has_item = false; break;
+        case RIMGUI_ID_PUSH: ImGui::PushID(stable.c_str()); s.scopes.push_back({w->kind,true}); has_item = false; break;
+        case RIMGUI_ID_POP: end_scope(s,RIMGUI_ID_PUSH); has_item = false; break;
+        case RIMGUI_TEXT: ImGui::TextUnformatted(label.c_str(), label.c_str()+label.size()); break;
+        case RIMGUI_BUTTON: changed = ImGui::Button(stable.c_str(),ImVec2(w->width,w->height)); break;
+        case RIMGUI_CHECKBOX: {
+            require(w->integers && w->count == 1, RIMGUI_INVALID, "Checkbox requires one integer");
+            bool checked = *w->integers != 0; changed = ImGui::Checkbox(stable.c_str(), &checked); *w->integers = checked; break;
+        }
+        case RIMGUI_INT: {
+            numeric(*w,true);
+            require(w->minimum >= INT32_MIN && w->minimum <= INT32_MAX &&
+                    w->maximum >= INT32_MIN && w->maximum <= INT32_MAX, RIMGUI_INVALID, "Integer bounds overflow");
+            int32_t lo = static_cast<int32_t>(w->minimum), hi = static_cast<int32_t>(w->maximum);
+            changed = ImGui::DragScalarN(stable.c_str(),ImGuiDataType_S32,w->integers,w->count,static_cast<float>(w->speed),
+                                        lo < hi ? &lo : nullptr,lo < hi ? &hi : nullptr); break;
+        }
+        case RIMGUI_DOUBLE:
+            numeric(*w,false);
+            changed = ImGui::DragScalarN(stable.c_str(),ImGuiDataType_Double,w->numbers,w->count,static_cast<float>(w->speed),
+                                        w->minimum < w->maximum ? &w->minimum : nullptr,w->minimum < w->maximum ? &w->maximum : nullptr); break;
+        case RIMGUI_COLOR: {
+            numeric(*w,false); require(w->count == 3 && std::isfinite(w->fraction) && w->fraction >= 0, RIMGUI_INVALID, "Color requires RGB and nonnegative intensity");
+            float color[3]; for (int i=0;i<3;++i) { require(w->numbers[i]>=0 && w->numbers[i]<=1,RIMGUI_INVALID,"RGB must be in [0,1]"); color[i]=static_cast<float>(w->numbers[i]); }
+            changed = ImGui::ColorEdit3(stable.c_str(),color);
+            for (int i=0;i<3;++i) w->numbers[i]=color[i];
+            double minimum=0;
+            changed |= ImGui::DragScalar((std::string("Intensity")+suffix+"i").c_str(),ImGuiDataType_Double,&w->fraction,0.05f,&minimum);
+            break;
+        }
+        case RIMGUI_INPUT_TEXT:
+            require(w->text && w->text_capacity > 0 && w->text_capacity <= 1048576 && std::memchr(w->text,0,w->text_capacity), RIMGUI_INVALID,"Text requires a bounded NUL-terminated writable buffer");
+            changed = ImGui::InputText(stable.c_str(),w->text,w->text_capacity); break;
+        case RIMGUI_COMBO: {
+            require(w->integers && w->count==1 && w->choices && w->choice_lengths && w->choice_count && w->choice_count <= 1024, RIMGUI_INVALID,"Invalid combo choices");
+            require(*w->integers >= 0 && static_cast<uint32_t>(*w->integers) < w->choice_count, RIMGUI_INVALID,"Combo index out of bounds");
+            std::vector<std::string> choices; choices.reserve(w->choice_count);
+            for(uint32_t i=0;i<w->choice_count;++i) choices.push_back(string(w->choices[i],w->choice_lengths[i]));
+            if (ImGui::BeginCombo(stable.c_str(), choices[*w->integers].c_str())) {
+                for(uint32_t i=0;i<w->choice_count;++i) {
+                    ImGui::PushID(static_cast<int>(i));
+                    if(ImGui::Selectable(choices[i].c_str(), *w->integers==static_cast<int32_t>(i))) { *w->integers=i; changed=true; }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            break;
+        }
+        case RIMGUI_TREE_BEGIN: visible = ImGui::TreeNode(stable.c_str()); s.scopes.push_back({w->kind,visible}); break;
+        case RIMGUI_TREE_END: end_scope(s,RIMGUI_TREE_BEGIN); has_item=false; break;
+        case RIMGUI_MENU_BAR_BEGIN: visible=ImGui::BeginMenuBar(); s.scopes.push_back({w->kind,visible}); has_item=false; break;
+        case RIMGUI_MENU_BAR_END: end_scope(s,RIMGUI_MENU_BAR_BEGIN); has_item=false; break;
+        case RIMGUI_MENU_BEGIN: visible=ImGui::BeginMenu(stable.c_str()); s.scopes.push_back({w->kind,visible}); break;
+        case RIMGUI_MENU_END: end_scope(s,RIMGUI_MENU_BEGIN); has_item=false; break;
+        case RIMGUI_MENU_ITEM: changed=ImGui::MenuItem(stable.c_str()); break;
+        case RIMGUI_SEPARATOR: ImGui::Separator(); has_item=false; break;
+        case RIMGUI_SAME_LINE: ImGui::SameLine(); has_item=false; break;
+        case RIMGUI_DISABLED_BEGIN:
+            require(w->integers && w->count==1,RIMGUI_INVALID,"Disabled scope requires one integer");
+            ImGui::BeginDisabled(*w->integers!=0); s.scopes.push_back({w->kind,true}); has_item=false; break;
+        case RIMGUI_DISABLED_END: end_scope(s,RIMGUI_DISABLED_BEGIN); has_item=false; break;
+        case RIMGUI_PROGRESS:
+            require(std::isfinite(w->fraction),RIMGUI_INVALID,"Invalid progress fraction");
+            ImGui::ProgressBar(static_cast<float>(std::clamp(w->fraction,0.0,1.0)),ImVec2(w->width,w->height),label.c_str()); break;
+        case RIMGUI_IMAGE: {
+            auto &t=texture(s,w->texture);
+            s.has_viewport=false;s.viewport={};s.viewport.struct_size=sizeof(s.viewport);
+            auto *window=ImGui::GetCurrentWindow();
+            if(window->SkipItems) { visible=false;has_item=false;break; }
+            auto origin=ImGui::GetCursorScreenPos();
+            auto avail=ImGui::GetContentRegionAvail();
+            float width=w->width>0?w->width:std::max(1.0f,avail.x), height=w->height>0?w->height:std::max(1.0f,avail.y);
+            float scale=std::min(width/t.width,height/t.height);
+            float iw=t.width*scale, ih=t.height*scale;
+            ImVec2 offset((width-iw)*0.5f,(height-ih)*0.5f);
+            ImGui::Dummy(ImVec2(width,height));
+            visible=ImGui::IsRectVisible(ImVec2(origin.x+offset.x,origin.y+offset.y),ImVec2(origin.x+offset.x+iw,origin.y+offset.y+ih));
+            if(!visible) { has_item=false;break; }
+            ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(s.headless?1:t.gpu),ImVec2(origin.x+offset.x,origin.y+offset.y),ImVec2(origin.x+offset.x+iw,origin.y+offset.y+ih));
+            auto &v=s.viewport; v={}; v.struct_size=sizeof(v);
+            v.x=origin.x+offset.x; v.y=origin.y+offset.y; v.width=iw; v.height=ih;
+            v.letterbox_x=offset.x; v.letterbox_y=offset.y;
+            auto &io=ImGui::GetIO(); v.mouse_x=io.MousePos.x-v.x; v.mouse_y=io.MousePos.y-v.y;
+            v.framebuffer_scale_x=io.DisplayFramebufferScale.x; v.framebuffer_scale_y=io.DisplayFramebufferScale.y;
+            v.focused=s.backend->focused();
+            v.inside=v.mouse_x>=0 && v.mouse_y>=0 && v.mouse_x<iw && v.mouse_y<ih;
+            v.mouse_down=ImGui::IsMouseDown(0); v.mouse_clicked=ImGui::IsMouseClicked(0); v.mouse_released=ImGui::IsMouseReleased(0);
+            // ImGui captures empty-window clicks with MoveId even when title-only
+            // moving is enabled. That is the viewport's own input, not a widget.
+            bool other_active=GImGui->ActiveId!=0 && GImGui->ActiveId!=window->MoveId;
+            v.widget_owns_mouse=!ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows|ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) || other_active || ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId);
+            v.background_click=v.inside && v.focused && v.mouse_clicked && !v.widget_owns_mouse;
+            s.has_viewport=true; break;
+        }
+        case RIMGUI_TOOLTIP:
+            if(ImGui::IsItemHovered()) { ImGui::BeginTooltip(); ImGui::TextUnformatted(label.c_str()); ImGui::EndTooltip(); }
+            has_item=false; break;
+        }
+        result->flags = has_item ? item_flags(changed) : 0;
+        if(visible) result->flags |= RIMGUI_VISIBLE; else result->flags &= ~RIMGUI_VISIBLE;
+        if(changed && (w->kind==RIMGUI_BUTTON || w->kind==RIMGUI_MENU_ITEM || w->kind==RIMGUI_COMBO || w->kind==RIMGUI_CHECKBOX)) result->flags |= RIMGUI_COMMIT;
+    });
+}
+
+static void matrix(const float *m) {
+    require(m,RIMGUI_INVALID,"NULL matrix");
+    double a[4][4];
+    for(int i=0;i<16;++i) { require(std::isfinite(m[i]),RIMGUI_INVALID,"Non-finite matrix"); a[i%4][i/4]=m[i]; }
+    for(int col=0;col<4;++col) {
+        int pivot=col; for(int r=col+1;r<4;++r) if(std::abs(a[r][col])>std::abs(a[pivot][col])) pivot=r;
+        require(std::abs(a[pivot][col])>1e-12,RIMGUI_INVALID,"Singular matrix");
+        for(int k=0;k<4;++k) std::swap(a[col][k],a[pivot][k]);
+        for(int r=col+1;r<4;++r) { double f=a[r][col]/a[col][col]; for(int k=col;k<4;++k) a[r][k]-=f*a[col][k]; }
+    }
+}
+struct GizmoDrawCheckpoint {
+    ImDrawList *draw;
+    int vertices, indices, commands, clips;
+    unsigned int vertex_index;
+    ImDrawCmd last_command;
+    ImDrawCmdHeader header;
+    explicit GizmoDrawCheckpoint(ImDrawList *list) : draw(list),
+        vertices(list->VtxBuffer.Size), indices(list->IdxBuffer.Size),
+        commands(list->CmdBuffer.Size), clips(list->_ClipRectStack.Size),
+        vertex_index(list->_VtxCurrentIdx), last_command(list->CmdBuffer.back()),
+        header(list->_CmdHeader) {}
+    void restore() {
+        draw->VtxBuffer.resize(vertices); draw->IdxBuffer.resize(indices);
+        draw->CmdBuffer.resize(commands); draw->CmdBuffer.back()=last_command;
+        draw->_ClipRectStack.resize(clips); draw->_CmdHeader=header;
+        draw->_VtxCurrentIdx=vertex_index;
+        draw->_VtxWritePtr=draw->VtxBuffer.Data?draw->VtxBuffer.Data+vertices:nullptr;
+        draw->_IdxWritePtr=draw->IdxBuffer.Data?draw->IdxBuffer.Data+indices:nullptr;
+    }
+};
+static int32_t gizmo(uint64_t h, const rimgui_gizmo_v1 *g, rimgui_item_v1 *out, rimgui_error_v1 *e) {
+    return boundary(e,[&] {
+        auto &s=session(h,1); structure(g); structure(out); structure(g->viewport);
+        require(s.has_viewport,RIMGUI_PHASE,"Draw an image viewport before its gizmo");
+        require(!s.gizmo_drawn,RIMGUI_LIMIT,"Only one selected-object gizmo is supported per frame");
+        matrix(g->view); matrix(g->projection_matrix); matrix(g->model);
+        require(g->operation>=1 && g->operation<=3 && g->mode>=1 && g->mode<=2 && g->projection>=1 && g->projection<=2,RIMGUI_INVALID,"Invalid gizmo mode");
+        const auto &v=*g->viewport;
+        require(std::isfinite(v.x)&&std::isfinite(v.y)&&std::isfinite(v.width)&&std::isfinite(v.height)&&v.width>0&&v.height>0,RIMGUI_INVALID,"Invalid gizmo viewport");
+        require(g->snap_enabled<=1,RIMGUI_INVALID,"Invalid snap flag");
+        if(g->snap_enabled) for(float x:g->snap) require(std::isfinite(x)&&x>0,RIMGUI_INVALID,"Snap increments must be finite and positive");
+        s.gizmo_drawn=true;
+        auto *draw=ImGui::GetWindowDrawList();
+        ImGuizmo::SetDrawlist(draw);
+        ImGuizmo::SetOrthographic(g->projection==RIMGUI_ORTHOGRAPHIC);
+        ImGuizmo::SetRect(v.x,v.y,v.width,v.height);
+        // One active gizmo per session; the full 64-bit application ID is retained.
+        ImGuizmo::PushID(0);
+        ImGuizmo::Enable(!s.viewport.widget_owns_mouse && s.viewport.focused);
+        bool before=s.gizmo_active && s.gizmo_id==g->id;
+        float original[16], edited[16];
+        std::memcpy(original,g->model,sizeof(original));
+        std::memcpy(edited,original,sizeof(edited));
+        GizmoDrawCheckpoint drawing(draw);
+        auto operation=g->operation==RIMGUI_TRANSLATE?ImGuizmo::TRANSLATE:g->operation==RIMGUI_ROTATE?ImGuizmo::ROTATE:ImGuizmo::SCALE;
+        bool changed=ImGuizmo::Manipulate(g->view,g->projection_matrix,operation,g->mode==RIMGUI_LOCAL?ImGuizmo::LOCAL:ImGuizmo::WORLD,edited,nullptr,g->snap_enabled?g->snap:nullptr);
+        bool active=ImGuizmo::IsUsing(); bool hovered=ImGuizmo::IsOver();
+        ImGuizmo::PopID();
+        if(take_failure(4)) edited[0]=std::numeric_limits<float>::infinity();
+        if(take_failure(5)) for(int i=0;i<4;++i) edited[i]=0;
+        bool valid=true;
+        try { matrix(edited); } catch(const Failure &) { valid=false; }
+        // A bad library result must never poison the consumer's authoritative
+        // matrix or submit its invalid overlay geometry to the renderer.
+        if(!valid) drawing.restore();
+        bool cancel=!valid || (before && (!s.viewport.focused || ImGui::IsKeyPressed(ImGuiKey_Escape)));
+        out->flags=(active?RIMGUI_ACTIVE:0)|(hovered?RIMGUI_HOVERED:0)|(changed?RIMGUI_CHANGED|RIMGUI_UPDATE:0);
+        if(active&&!before) { std::memcpy(s.gizmo_start,original,sizeof(original)); out->flags|=RIMGUI_BEGIN; }
+        if(cancel) {
+            std::memcpy(g->model,before?s.gizmo_start:original,sizeof(original));
+            ImGuizmo::Enable(false); active=false; out->flags=RIMGUI_CANCEL|RIMGUI_CHANGED;
+        } else {
+            std::memcpy(g->model,edited,sizeof(edited));
+            if(before&&!active) out->flags|=RIMGUI_COMMIT|RIMGUI_DEACTIVATED;
+        }
+        s.gizmo_active=active; s.gizmo_id=g->id;
+        s.viewport.gizmo_hovered=hovered; s.viewport.gizmo_active=active;
+        s.viewport.background_click=s.viewport.background_click&&!hovered&&!active&&!before;
+    });
+}
+static int32_t viewport(uint64_t h,rimgui_viewport_v1 *out,rimgui_error_v1 *e) {
+    return boundary(e,[&] { auto &s=session(h,1); structure(out); require(s.has_viewport,RIMGUI_PHASE,"No image viewport in this frame"); *out=s.viewport; });
+}
+static int32_t event_push(uint64_t h,const rimgui_event_v1 *event,rimgui_error_v1 *e) {
+    return boundary(e,[&] {
+        auto &s=session(h,1); structure(event);
+        require(event->count<=4 && (event->phase==RIMGUI_BEGIN || event->phase==RIMGUI_UPDATE || event->phase==RIMGUI_COMMIT || event->phase==RIMGUI_CANCEL),RIMGUI_INVALID,"Invalid event payload or phase");
+        for(uint32_t i=0;i<event->count;++i) require(std::isfinite(event->values[i]),RIMGUI_INVALID,"Non-finite event payload");
+        require(s.events.size()<1024,RIMGUI_LIMIT,"Event queue full; poll between steps");
+        s.events.push_back(*event);
+    });
+}
+static int32_t event_poll(uint64_t h,rimgui_event_v1 *out,rimgui_error_v1 *e) {
+    return boundary(e,[&] { auto &s=session(h,0); structure(out); require(!s.events.empty(),RIMGUI_EMPTY,"No pending events"); *out=s.events.front(); s.events.pop_front(); });
+}
+const rimgui_api_v1 *api() {
+    static const rimgui_api_v1 table={
+        {sizeof(rimgui_api_v1),1,0,0,RIMGUI_CAP_HEADLESS|RIMGUI_CAP_DOCKING|RIMGUI_CAP_GIZMO|RIMGUI_CAP_RGBA8|RIMGUI_CAP_WIDGETS|RIMGUI_CAP_EVENTS|(RIMGUI_NATIVE?RIMGUI_CAP_NATIVE:0)},
+        open_session,close_session,register_callback,unregister_callback,step,request_close,
+        texture_create,texture_update,texture_destroy,widget,gizmo,viewport,event_push,event_poll
+    };
+    return &table;
+}
+}

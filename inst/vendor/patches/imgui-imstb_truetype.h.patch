@@ -1,0 +1,19 @@
+--- a/imstb_truetype.h
++++ b/imstb_truetype.h
+@@ -4936,8 +4936,6 @@
+ }
+ 
+ #if defined(__GNUC__) || defined(__clang__)
+-#pragma GCC diagnostic push
+-#pragma GCC diagnostic ignored "-Wcast-qual"
+ #endif
+ 
+ STBTT_DEF int stbtt_BakeFontBitmap(const unsigned char *data, int offset,
+@@ -4973,7 +4971,6 @@
+ }
+ 
+ #if defined(__GNUC__) || defined(__clang__)
+-#pragma GCC diagnostic pop
+ #endif
+ 
+ #endif // STB_TRUETYPE_IMPLEMENTATION

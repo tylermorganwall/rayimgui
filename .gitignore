@@ -1,0 +1,14 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+*.o
+*.so
+*.dll
+*.tar.gz
+*.Rcheck/
+src/Makevars
+src/Makevars.win
+src/build_config.h
+src/build-products.txt
+artifacts/
