@@ -1,0 +1,299 @@
+// Developer-only native event test. Compile outside the package, load from R.
+#import <Cocoa/Cocoa.h>
+#import <objc/runtime.h>
+#define R_NO_REMAP
+#include <R.h>
+#include <Rinternals.h>
+#include <R_ext/Rdynload.h>
+#include "rimgui/rimgui_api.h"
+#include <cstring>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <chrono>
+
+static IMP originalInterpret = nullptr;
+static unsigned interpretations = 0;
+static void countInterpret(id view, SEL selector, NSArray* events) {
+  ++interpretations;
+  reinterpret_cast<void (*)(id, SEL, NSArray*)>(originalInterpret)(
+      view, selector, events);
+}
+
+struct State {
+  char text[32]{};
+  int32_t number = 2026, fast = 0;
+  unsigned presses = 0;
+  rimgui_texture_handle texture = 0;
+  rimgui_viewport_v1 viewport{sizeof(viewport)};
+};
+static int32_t draw(const rimgui_api_v1* api, uint64_t session, void* data,
+                    rimgui_error_v1* error) {
+  State& state = *static_cast<State*>(data);
+  rimgui_item_v1 item{sizeof(item)};
+  auto widget = [&](uint32_t kind, uint64_t id, const char* label) {
+    rimgui_widget_v1 w{};
+    w.struct_size = sizeof(w);
+    w.kind = kind;
+    w.id = id;
+    w.label = label;
+    w.label_length = std::strlen(label);
+    return w;
+  };
+#define DRAW()                                                                         \
+  do {                                                                                 \
+    int status = api->widget(session, &w, &item, error);                               \
+    if (status)                                                                        \
+      return status;                                                                   \
+  } while (0)
+  auto w = widget(RIMGUI_WINDOW_BEGIN, 1, "Controls");
+  w.width = 260;
+  w.height = 240;
+  w.x = 0;
+  w.y = 0;
+  w.options = RIMGUI_WINDOW_POSITION;
+  DRAW();
+  w = widget(RIMGUI_INPUT_TEXT, 2, "Text");
+  w.text = state.text;
+  w.text_capacity = sizeof(state.text);
+  DRAW();
+  w = widget(RIMGUI_INT, 3, "Year");
+  w.integers = &state.number;
+  w.count = 1;
+  w.minimum = 1;
+  w.maximum = 9999;
+  w.speed = 1;
+  DRAW();
+  w = widget(RIMGUI_CHECKBOX, 4, "Fast");
+  w.integers = &state.fast;
+  w.count = 1;
+  DRAW();
+  w = widget(RIMGUI_WINDOW_END, 0, "");
+  DRAW();
+  w = widget(RIMGUI_WINDOW_BEGIN, 5, "Image");
+  w.width = 260;
+  w.height = 240;
+  w.x = 270;
+  w.y = 0;
+  w.options = RIMGUI_WINDOW_POSITION | RIMGUI_WINDOW_VIEWPORT;
+  DRAW();
+  w = widget(RIMGUI_IMAGE, 6, "");
+  w.texture = state.texture;
+  w.width = 200;
+  w.height = 150;
+  DRAW();
+  api->viewport(session, &state.viewport, error);
+  rimgui_input_v1 input{sizeof(input)};
+  api->input(session, &input, error);
+  if (input.keys_pressed & RIMGUI_KEY_BIT(RIMGUI_KEY_F)) {
+    ++state.presses;
+  }
+  w = widget(RIMGUI_WINDOW_END, 0, "");
+  DRAW();
+#undef DRAW
+  return 0;
+}
+
+static void check(bool value, const char* message) {
+  if (!value) {
+    throw std::runtime_error(message);
+  }
+}
+
+extern "C" SEXP cocoa_input_test() {
+  auto get = reinterpret_cast<rimgui_get_api_v1_fn>(
+      R_GetCCallable("rimgui", "rimgui_get_api_v1"));
+  const auto* api = get(1);
+  uint64_t session = 0, callback = 0;
+  char buffer[512]{};
+  rimgui_error_v1 error{sizeof(error), 0, buffer, sizeof(buffer)};
+  std::string failure;
+  NSWindow* other = nil;
+  Class viewClass = Nil;
+  bool interactiveChecked = false;
+  @autoreleasepool {
+    [NSApplication sharedApplication];
+    const auto original = [NSApp activationPolicy];
+    // Match an RStudio/terminal child process which has no application UI.
+    [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    id originalDelegate = [NSApp delegate];
+    NSMenu* originalMenu = [NSApp mainMenu];
+    id pressAndHold = [[NSUserDefaults standardUserDefaults]
+        objectForKey:@"ApplePressAndHoldEnabled"];
+    try {
+      rimgui_session_desc_v1 desc{
+          sizeof(desc), RIMGUI_HIDDEN, "Input regression", 16, 540, 260};
+      check(api->open(&desc, &session, &error) == 0, buffer);
+      check([NSApp activationPolicy] == NSApplicationActivationPolicyProhibited,
+            "Hidden probe changed activation policy");
+      api->close(&session, &error);
+      desc.flags = 0;
+      check(api->open(&desc, &session, &error) == 0, buffer);
+      check([NSApp activationPolicy] == NSApplicationActivationPolicyAccessory,
+            "Visible window cannot activate");
+      NSWindow* window = nil;
+      for (NSWindow* candidate in [NSApp windows]) {
+        if ([[candidate title] isEqualToString:@"Input regression"]) {
+          window = candidate;
+        }
+      }
+      check(window != nil, "Native window missing");
+      viewClass = [[window contentView] class];
+      Method method =
+          class_getInstanceMethod(viewClass, @selector(interpretKeyEvents:));
+      originalInterpret = method_getImplementation(method);
+      interpretations = 0;
+      class_replaceMethod(viewClass,
+                          @selector(interpretKeyEvents:),
+                          (IMP)countInterpret,
+                          method_getTypeEncoding(method));
+      State state;
+      uint8_t pixels[16]{};
+      rimgui_image_v1 image{};
+      image.struct_size = sizeof(image);
+      image.width = 2;
+      image.height = 2;
+      image.origin = RIMGUI_TOP_LEFT;
+      image.channels = RIMGUI_RGBA;
+      image.alpha = RIMGUI_OPAQUE;
+      image.color_space = RIMGUI_DISPLAY_ENCODED;
+      image.row_stride = 8;
+      image.buffer_length = sizeof(pixels);
+      image.version = 1;
+      image.pixels = pixels;
+      check(api->texture_create(session, &image, &state.texture, &error) == 0, buffer);
+      rimgui_callback_v1 cb{sizeof(cb), 1, draw, &state};
+      check(api->register_callback(session, &cb, &callback, &error) == 0, buffer);
+      rimgui_step_v1 step{sizeof(step)};
+      auto frame = [&]() {
+        check(api->step(session, &step, &error) == 0, buffer);
+      };
+      auto mouse = [&](NSEventType type, double x, double y) {
+        NSEvent* event =
+            [NSEvent mouseEventWithType:type
+                               location:NSMakePoint(x, 260 - y)
+                          modifierFlags:0
+                              timestamp:[NSProcessInfo processInfo].systemUptime
+                           windowNumber:window.windowNumber
+                                context:nil
+                            eventNumber:0
+                             clickCount:1
+                               pressure:1];
+        [window sendEvent:event];
+        frame();
+      };
+      auto click = [&](double x, double y) {
+        mouse(NSEventTypeMouseMoved, x, y);
+        mouse(NSEventTypeLeftMouseDown, x, y);
+        mouse(NSEventTypeLeftMouseUp, x, y);
+        frame();
+      };
+      auto key = [&](NSString* text, unsigned short code, bool down) {
+        NSEvent* event =
+            [NSEvent keyEventWithType:down ? NSEventTypeKeyDown : NSEventTypeKeyUp
+                                   location:NSZeroPoint
+                              modifierFlags:0
+                                  timestamp:[NSProcessInfo processInfo].systemUptime
+                               windowNumber:window.windowNumber
+                                    context:nil
+                                 characters:text
+                charactersIgnoringModifiers:text
+                                  isARepeat:NO
+                                    keyCode:code];
+        [NSApp sendEvent:event];
+        frame();
+      };
+      for (int i = 0; i < 4; ++i) {
+        frame();
+      }
+      other = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 64, 64)
+                                          styleMask:NSWindowStyleMaskTitled
+                                            backing:NSBackingStoreBuffered
+                                              defer:NO];
+      [other setReleasedWhenClosed:NO];
+      [other makeKeyAndOrderFront:nil];
+      click(320, 80);
+      for (int i = 0; i < 50 && ![NSApp isActive]; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        frame();
+      }
+      interactiveChecked = [NSApp isActive] && [window isKeyWindow] && step.focused;
+      // Test Cocoa's viewport text policy even on a runner denied activation.
+      NSEvent* held = [NSEvent keyEventWithType:NSEventTypeKeyDown
+                                       location:NSZeroPoint
+                                  modifierFlags:0
+                                      timestamp:0
+                                   windowNumber:window.windowNumber
+                                        context:nil
+                                     characters:@"a"
+                    charactersIgnoringModifiers:@"a"
+                                      isARepeat:YES
+                                        keyCode:0];
+      for (int i = 0; i < 20; ++i) {
+        [[window contentView] keyDown:held];
+      }
+      check(interpretations == 0, "Movement keys entered Cocoa text interpretation");
+      [[window contentView] keyUp:held];
+      frame();
+      if (interactiveChecked) {
+        click(320, 80);
+        key(@"f", 3, true);
+        key(@"f", 3, false);
+        check(state.presses == 1, "F did not reach viewport input");
+        check(!state.text[0], "Viewport shortcut typed into text editor");
+        click(50, 36);
+        key(@"a", 0, true);
+        key(@"a", 0, false);
+        check(std::strcmp(state.text, "a") == 0,
+              "Click then type did not edit text field");
+        key(@"f", 3, true);
+        key(@"f", 3, false);
+        check(state.presses == 1 && std::strcmp(state.text, "af") == 0,
+              "Text editing leaked F into viewport");
+        // Numeric drags and checkboxes work independently of viewport focus.
+        mouse(NSEventTypeMouseMoved, 50, 59);
+        mouse(NSEventTypeLeftMouseDown, 50, 59);
+        mouse(NSEventTypeLeftMouseDragged, 90, 59);
+        mouse(NSEventTypeLeftMouseDragged, 120, 59);
+        mouse(NSEventTypeLeftMouseUp, 120, 59);
+        check(state.number > 2026, "Numeric date field did not drag");
+        click(16, 81);
+        check(state.fast == 1, "Fast checkbox did not toggle");
+      } else {
+        Rprintf(
+            "SKIP: runner denied foreground activation; native click/type checks require an interactive desktop.\n");
+      }
+      class_replaceMethod(
+          viewClass, @selector(interpretKeyEvents:), originalInterpret, "v@:@");
+      viewClass = Nil;
+      api->close(&session, &error);
+      check([NSApp activationPolicy] == NSApplicationActivationPolicyProhibited,
+            "Close did not restore activation policy");
+      check([NSApp delegate] == originalDelegate && [NSApp mainMenu] == originalMenu,
+            "Host delegate/menu changed");
+      check([[NSUserDefaults standardUserDefaults]
+                objectForKey:@"ApplePressAndHoldEnabled"] == pressAndHold,
+            "Host keyboard preferences changed");
+    } catch (const std::exception& e) {
+      failure = e.what();
+    }
+    if (viewClass) {
+      class_replaceMethod(
+          viewClass, @selector(interpretKeyEvents:), originalInterpret, "v@:@");
+    }
+    if (session) {
+      api->close(&session, nullptr);
+    }
+    if (other) {
+      [other close];
+      [other release];
+    }
+    [NSApp setActivationPolicy:original];
+  }
+  if (!failure.empty()) {
+    Rf_error("Cocoa input: %s", failure.c_str());
+  }
+  Rprintf(
+      "PASS: hidden/visible activation policy, restoration, host preferences, and movement text suppression\n");
+  return Rf_ScalarLogical(interactiveChecked);
+}

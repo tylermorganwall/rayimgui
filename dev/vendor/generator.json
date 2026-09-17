@@ -1,0 +1,24 @@
+{
+  "gl3w": {
+    "commit": "38ed6d210d4f8a435c7de1a8d882565b6aa1a146",
+    "source": "https://github.com/dearimgui/gl3w_stripped",
+    "archive_sha256": "2f3691b79f785685e0d563d738a496246941e68c74f9cbef5edb9bf611990796",
+    "upstream_generator_sha256": "59f74b2cea773051a4623f08c94d51959d490a2f1b9d40887486914e75b0f849"
+  },
+  "glcorearb": {
+    "commit": "c8545cd89902a25e9113da6bdcee2485c1c41811",
+    "source": "https://github.com/KhronosGroup/OpenGL-Registry"
+  },
+  "khrplatform": {
+    "commit": "57b4876de0f33677ece92dd9de0ef105ce69139d",
+    "source": "https://github.com/KhronosGroup/EGL-Registry"
+  },
+  "files": {
+    "UNLICENSE": "e0e03ff770a493833206786f6e8d83c378f2e0d5f3197d5e51ae97efb4db945b",
+    "extra_symbols.txt": "f0167e6d18f53eedaf7e10d0e0467837f6d77d892236d76edc13c48b6b5f293b",
+    "include/KHR/khrplatform.h": "7b1e01aaa7ad8f6fc34b5c7bdf79ebf5189bb09e2c4d2e79fc5d350623d11e83",
+    "include/GL/glcorearb.h": "8841702a2934583c3860a19600f55e85e741cb2c1e73cd512e681e7625f10ad4",
+    "template/gl3w.h": "66ffeb2749cf4c3fa8e9f34990c0876f75ba38f84ba49d4bbd395d025a153794"
+  },
+  "generator": "dev/tools/regenerate-loader.R (offline R port of pinned upstream generator)"
+}

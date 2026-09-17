@@ -74,8 +74,5 @@ SOFTWARE.
 
 Additional notices retained in bundled source: stb truetype/rectpack/textedit,
 ProggyClean (Tristan Grimmer), SDL gamecontroller mappings, Khronos headers,
-and public-domain gl3w. See vendor/manifest.json and vendor/generator.json.
-
-Proposed rayrender patch context: rayrender 0.42.0, copyright Tyler Morgan-Wall
-and contributors; GPL-3. See rayrender/LICENSE.rayrender. New protocol and
-adapter files retain their MIT notices. The patch is not provider-linked code.
+and public-domain gl3w. Maintainer provenance is recorded in dev/vendor/manifest.json and
+dev/vendor/generator.json in the source repository.

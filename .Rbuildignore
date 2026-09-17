@@ -7,3 +7,4 @@
 ^src/Makevars(\.win)?$
 ^src/build_config\.h$
 ^src/.*\.(o|so|dll)$
+^dev$

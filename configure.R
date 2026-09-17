@@ -229,6 +229,7 @@ if (native) {
   glfw <- paste0("vendor/glfw/src/", sub("\\.[cm]$", ".o", sources))
   defines <- paste0("-D_GLFW_", toupper(platform))
   if (platform == "cocoa") {
+    core <- c(core, "cocoa_host.o")
     classes <- c(
       "GLFWApplicationDelegate",
       "GLFWHelper",
@@ -262,7 +263,9 @@ make <- c(
   "all: $(SHLIB)",
   "$(OBJECTS): build_config.h rimgui_config.h",
   "provider.o r_api.o demo.o core_tests.o: ../inst/include/rimgui/rimgui_api.h internal.h",
-  "demo.o core_tests.o: ../inst/examples/editor_client.h",
+  "demo.o core_tests.o: editor_client.h",
+  "cocoa_host.o: cocoa_host.m",
+  "\t$(OBJC) $(ALL_CPPFLAGS) $(OBJCFLAGS) $(CPICFLAGS) $(C_VISIBILITY) -c $< -o $@",
   "vendor/imgui/%.o: vendor/imgui/%.cpp vendor/imgui/imgui.h vendor/imgui/imgui_internal.h",
   "\t$(CXX) $(ALL_CPPFLAGS) $(ALL_CXXFLAGS) -c $< -o $@",
   "vendor/imguizmo/ImGuizmo.o: vendor/imguizmo/ImGuizmo.cpp vendor/imguizmo/ImGuizmo.h vendor/imgui/imgui.h",

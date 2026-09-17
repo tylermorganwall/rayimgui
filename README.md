@@ -23,11 +23,10 @@ Cocoa with OpenGL. Apple has deprecated OpenGL; the private backend interface
 allows a future implementation using a different graphics API.
 
 **Development release: ABI 1.0 is not frozen and CRAN readiness is not claimed.**
-See the [test report](inst/developer/TEST-REPORT.md),
-[build guide](inst/developer/BUILD.md), [C ABI](inst/developer/ABI.md),
-[complete optional consumer](inst/consumer), and
-[rayrender adapter proposal](inst/rayrender/README.md).
+See the [test report](dev/docs/TEST-REPORT.md),
+[build guide](dev/docs/BUILD.md), [C ABI](dev/docs/ABI.md),
+[complete optional consumer](dev/consumer).
 
-Maintainer metadata follows the neighboring rayrender checkout. The package
-name was absent from the active CRAN index and archive on 2026-09-15; recheck
-before a future submission. No submission is automated.
+Development utilities are R scripts under `dev/tools/`; see [development setup](dev/README.md).
+Downstream integrations are maintained in their own repositories and use the
+public protocol headers. This package contains no application-specific adapters.

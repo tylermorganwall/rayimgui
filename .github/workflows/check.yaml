@@ -36,28 +36,31 @@ jobs:
         run: |
           mkdir -p ~/.R
           printf 'CC=clang\nCXX=clang++\n' > ~/.R/Makevars
+      - name: Development script dependencies
+        shell: Rscript {0}
+        run: install.packages(c("jsonlite", "digest", "processx"))
       - name: Vendor and copied protocol integrity
         shell: bash
         run: |
-          python3 tools/verify-vendor.py
-          python3 tools/regenerate-loader.py
-          python3 tools/regenerate-mappings.py
-          python3 tools/sync-consumer.py --check
+          Rscript --vanilla dev/tools/verify-vendor.R
+          Rscript --vanilla dev/tools/regenerate-loader.R
+          Rscript --vanilla dev/tools/regenerate-mappings.R
+          Rscript --vanilla dev/tools/sync-consumer.R --check
       - name: Independent optional consumer (separate R processes)
         shell: bash
-        run: Rscript --vanilla tools/optional-consumer.R
+        run: Rscript --vanilla dev/tools/optional-consumer.R
       - name: Build source and check headless core
         shell: bash
         run: |
           R CMD build .
-          R CMD check --as-cran rimgui_0.0.3.tar.gz
+          R CMD check --as-cran rimgui_0.0.6.tar.gz
       - name: Native backend compilation and headless core
         shell: bash
         env:
           RIMGUI_GUI: glfw
         run: |
           mkdir -p native-library
-          R CMD INSTALL --preclean --library=native-library rimgui_0.0.3.tar.gz
+          R CMD INSTALL --preclean --library=native-library rimgui_0.0.6.tar.gz
           R_LIBS=native-library Rscript --vanilla tests/core.R
       - name: Native build without a display is classified as unavailable
         if: runner.os == 'Linux'
@@ -66,11 +69,11 @@ jobs:
       - name: Linux virtual-display native lifecycle (not other host frontends)
         if: runner.os == 'Linux'
         shell: bash
-        run: xvfb-run -a env R_LIBS=native-library Rscript --vanilla tools/native-smoke.R
+        run: xvfb-run -a env R_LIBS=native-library Rscript --vanilla dev/tools/native-smoke.R
       - name: Address and undefined-behavior sanitizers
         if: runner.os == 'Linux' && matrix.compiler == 'clang'
         shell: bash
-        run: python3 tools/sanitizers.py
+        run: Rscript --vanilla dev/tools/sanitizers.R
       - name: Preserve reports
         if: always()
         uses: actions/upload-artifact@v4
