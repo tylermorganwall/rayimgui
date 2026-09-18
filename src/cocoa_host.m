@@ -3,7 +3,7 @@
 
 static BOOL changedActivationPolicy = NO;
 
-int rimgui_cocoa_prepare(void) {
+int rayimgui_cocoa_prepare(void) {
   @autoreleasepool {
     if ([NSApp activationPolicy] != NSApplicationActivationPolicyProhibited) {
       return 1;
@@ -14,7 +14,7 @@ int rimgui_cocoa_prepare(void) {
   }
 }
 
-void rimgui_cocoa_restore(void) {
+void rayimgui_cocoa_restore(void) {
   @autoreleasepool {
     // Restore only our own change, and leave subsequent host changes alone.
     if (changedActivationPolicy &&

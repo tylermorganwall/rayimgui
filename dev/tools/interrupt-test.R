@@ -5,15 +5,15 @@ with_work(function(work) {
   script <- file.path(work, "interrupt.R")
   writeLines(
     c(
-      'library(rimgui)',
+      'library(rayimgui)',
       'interrupted <- FALSE',
       'cat("READY\\n"); flush.console()',
       'tryCatch(demo_editor(frames=10000L), interrupt=function(e) interrupted <<- TRUE)',
       'stopifnot(interrupted)',
       'stopifnot(demo_editor(frames=2L, hidden=TRUE) == 2)',
       'api <- acquire_api()',
-      'unloadNamespace("rimgui")',
-      'stopifnot(rimgui::demo_editor(frames=2L, hidden=TRUE) == 2)',
+      'unloadNamespace("rayimgui")',
+      'stopifnot(rayimgui::demo_editor(frames=2L, hidden=TRUE) == 2)',
       'cat("PASS: interrupt propagated, cleanup completed, reopen and reload succeeded\\n")'
     ),
     script

@@ -3,7 +3,7 @@
 ^\.github$
 ^artifacts$
 ^.*\.Rcheck$
-^rimgui_.*\.tar\.gz$
+^.*\.tar\.gz$
 ^src/Makevars(\.win)?$
 ^src/build_config\.h$
 ^src/.*\.(o|so|dll)$

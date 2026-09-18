@@ -1,15 +1,15 @@
-# rimgui
+# rayimgui
 
 An optional native editor service for R packages. The provider privately builds
 Dear ImGui, ImGuizmo and GLFW and exposes a small C protocol. Consumers can
 compile with only a copied protocol header, then discover the provider at
-runtime. Installing rimgui later requires no consumer rebuild.
+runtime. Installing rayimgui later requires no consumer rebuild.
 
 ```r
-rimgui::build_info()
-rimgui::capabilities()                 # Does not open a display
-rimgui::demo_editor(headless = TRUE, frames = 3L)
-if (interactive()) rimgui::demo_editor()
+rayimgui::build_info()
+rayimgui::capabilities()                 # Does not open a display
+rayimgui::demo_editor(headless = TRUE, frames = 3L)
+if (interactive()) rayimgui::demo_editor()
 ```
 
 The demo displays a native CPU-generated image, transform gizmos, and scene,

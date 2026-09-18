@@ -1,9 +1,9 @@
 # Developer-time compilation, not needed by installed binary-package users.
 root <- normalizePath(".")
-work <- tempfile("rimgui benchmark ")
+work <- tempfile("rayimgui benchmark ")
 dir.create(work)
 file.copy("dev/tools/benchmark-client.cpp", file.path(work, "benchmark.cpp"))
-file.copy("inst/include/rimgui", work, recursive = TRUE)
+file.copy("inst/include/rayimgui", work, recursive = TRUE)
 setwd(work)
 status <- system2(
   file.path(R.home("bin"), "R"),
@@ -14,10 +14,10 @@ if (status != 0L) {
 }
 dll <- dyn.load(paste0("benchmark", .Platform$dynlib.ext))
 entry <- getNativeSymbolInfo("run_benchmark", dll)
-api <- rimgui::acquire_api()
-native <- identical(Sys.getenv("RIMGUI_BENCH_NATIVE"), "true")
+api <- rayimgui::acquire_api()
+native <- identical(Sys.getenv("RAYIMGUI_BENCH_NATIVE"), "true")
 samples <- .Call(entry, api, native)
-rimgui::release_api(api)
+rayimgui::release_api(api)
 dyn.unload(dll[["path"]])
 setwd(root)
 labels <- c(
@@ -40,7 +40,7 @@ print(
 )
 print(Sys.info()[c("sysname", "release", "machine")])
 print(R.version.string)
-print(rimgui::build_info())
+print(rayimgui::build_info())
 cat(
   "Upload includes provider copy and CPU driver submission, not isolated GPU time or scanout.\n"
 )

@@ -29,7 +29,7 @@ with_work(function(work) {
     c(
       "--vanilla",
       "-e",
-      'library(rimgui); dyn.load("input.so"); invisible(.Call("cocoa_input_test"))'
+      'library(rayimgui); dyn.load("input.so"); invisible(.Call("cocoa_input_test"))'
     ),
     wd = work
   )

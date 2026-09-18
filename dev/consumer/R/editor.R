@@ -37,22 +37,22 @@ run_editor <- function(
       return(legacy(reason))
     }
     stop(structure(
-      list(message = paste("rimgui unavailable:", reason), call = NULL),
-      class = c("rimgui_consumer_unavailable", "error", "condition")
+      list(message = paste("rayimgui unavailable:", reason), call = NULL),
+      class = c("rayimgui_consumer_unavailable", "error", "condition")
     ))
   }
-  if (!requireNamespace("rimgui", quietly = TRUE)) {
+  if (!requireNamespace("rayimgui", quietly = TRUE)) {
     return(unavailable("provider_absent"))
   }
   # Only the typed ABI-acquisition condition is eligible for fallback.
   handle <- tryCatch(
-    rimgui::acquire_api(major = 1L),
-    rimgui_unavailable = identity
+    rayimgui::acquire_api(major = 1L),
+    rayimgui_unavailable = identity
   )
-  if (inherits(handle, "rimgui_unavailable")) {
+  if (inherits(handle, "rayimgui_unavailable")) {
     return(unavailable(handle$reason))
   }
-  on.exit(rimgui::release_api(handle), add = TRUE)
+  on.exit(rayimgui::release_api(handle), add = TRUE)
   result <- .Call(
     if (client == "c") C_consumer_run_c else C_consumer_run_cpp,
     handle,

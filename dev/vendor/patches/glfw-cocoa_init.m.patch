@@ -9,7 +9,7 @@
 -    {
 -        _glfwInputError(GLFW_PLATFORM_ERROR,
 -                        "Cocoa: Failed to create application delegate");
-+    // rimgui: preserve an existing R/RStudio application delegate.
++    // rayimgui: preserve an existing R/RStudio application delegate.
 +    if ([NSApp delegate] == nil)
 +    {
 +        _glfw.ns.delegate = [[GLFWApplicationDelegate alloc] init];
@@ -31,7 +31,7 @@
      NSEvent* (^block)(NSEvent*) = ^ NSEvent* (NSEvent* event)
      {
 -        if ([event modifierFlags] & NSEventModifierFlagCommand)
-+        if ([[[NSApp keyWindow] contentView] isKindOfClass:NSClassFromString(@"RimguiGLFWContentView")] &&
++        if ([[[NSApp keyWindow] contentView] isKindOfClass:NSClassFromString(@"RayimguiGLFWContentView")] &&
 +            ([event modifierFlags] & NSEventModifierFlagCommand))
              [[NSApp keyWindow] sendEvent:event];
  
@@ -43,7 +43,7 @@
 -    // Press and Hold prevents some keys from emitting repeated characters
 -    NSDictionary* defaults = @{@"ApplePressAndHoldEnabled":@NO};
 -    [[NSUserDefaults standardUserDefaults] registerDefaults:defaults];
-+    // rimgui: leave the host's keyboard preferences unchanged.
++    // rayimgui: leave the host's keyboard preferences unchanged.
  
      [[NSNotificationCenter defaultCenter]
          addObserver:_glfw.ns.helper

@@ -1,5 +1,5 @@
 #include "internal.h"
-namespace rimgui {
+namespace rayimgui {
 class None final : public Backend {
 public:
   float width = 800, height = 600;

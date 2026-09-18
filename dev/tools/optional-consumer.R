@@ -1,6 +1,6 @@
 # Build consumers before the provider, each command in a fresh R process.
 root <- normalizePath(".")
-work <- file.path(tempdir(), "rimgui optional proof with spaces")
+work <- file.path(tempdir(), "rayimgui optional proof with spaces")
 dir.create(work, recursive = TRUE, showWarnings = FALSE)
 lib <- file.path(work, "library with spaces")
 dir.create(lib, showWarnings = FALSE)
@@ -18,7 +18,7 @@ script <- function(code) {
   status <- system2(rs, c("--vanilla", shQuote(file)))
   if (status != 0L) stop("Consumer proof failed")
 }
-script('stopifnot(!requireNamespace("rimgui", quietly = TRUE))')
+script('stopifnot(!requireNamespace("rayimgui", quietly = TRUE))')
 run(c(
   "CMD",
   "INSTALL",
@@ -27,16 +27,16 @@ run(c(
   shQuote(consumer)
 ))
 script(c(
-  'library(rimguiconsumer)',
-  'stopifnot(!"rimgui" %in% loadedNamespaces())',
+  'library(rayimguiconsumer)',
+  'stopifnot(!"rayimgui" %in% loadedNamespaces())',
   'stopifnot(run_editor("none")$path == "none")',
   'stopifnot(run_editor("legacy")$path == "legacy")',
   'stopifnot(run_editor("auto")$reason == "provider_absent")',
-  'stopifnot(inherits(tryCatch(run_editor("imgui"), error = identity), "rimgui_consumer_unavailable"))',
-  'stopifnot(!"rimgui" %in% loadedNamespaces())'
+  'stopifnot(inherits(tryCatch(run_editor("imgui"), error = identity), "rayimgui_consumer_unavailable"))',
+  'stopifnot(!"rayimgui" %in% loadedNamespaces())'
 ))
 dll <- list.files(
-  file.path(lib, "rimguiconsumer", "libs"),
+  file.path(lib, "rayimguiconsumer", "libs"),
   recursive = TRUE,
   full.names = TRUE,
   pattern = "\\.(so|dll)$"
@@ -73,14 +73,14 @@ settings <- if (file.exists(original_makevars)) {
 writeLines(
   c(
     settings,
-    "CPPFLAGS += -DRIMGUI_USER_FLAG_TEST=1",
+    "CPPFLAGS += -DRAYIMGUI_USER_FLAG_TEST=1",
     "CXXFLAGS += -fno-omit-frame-pointer"
   ),
   makevars
 )
 cat(
-  "\n#ifndef RIMGUI_USER_FLAG_TEST\n#error User Makevars flags were lost\n#endif\n",
-  file = file.path(provider, "src", "rimgui_config.h"),
+  "\n#ifndef RAYIMGUI_USER_FLAG_TEST\n#error User Makevars flags were lost\n#endif\n",
+  file = file.path(provider, "src", "rayimgui_config.h"),
   append = TRUE
 )
 Sys.setenv(R_MAKEVARS_USER = makevars)
@@ -94,24 +94,24 @@ run(c(
 ))
 stopifnot(identical(before, tools::md5sum(dll)))
 script(c(
-  'library(rimguiconsumer)',
+  'library(rayimguiconsumer)',
   'stopifnot(run_editor("none")$path == "none", run_editor("legacy")$path == "legacy")',
-  'stopifnot(!"rimgui" %in% loadedNamespaces())',
+  'stopifnot(!"rayimgui" %in% loadedNamespaces())',
   'for (client in c("c", "cpp")) {',
   '  stopifnot(run_editor("auto", headless = TRUE, client = client)$frames == 3)',
   '  stopifnot(run_editor("imgui", headless = TRUE, client = client)$path == "imgui")',
   '  stopifnot(run_editor("auto", client = client)$path == "legacy")',
   '  error = tryCatch(run_editor("auto", headless = TRUE, fail_callback = TRUE, client = client), error = identity)',
-  '  stopifnot(inherits(error, "error"), !inherits(error, "rimgui_consumer_unavailable"))',
+  '  stopifnot(inherits(error, "error"), !inherits(error, "rayimgui_consumer_unavailable"))',
   '}',
   'stopifnot(validate_handle(NULL) == 2L, validate_handle(1) == 2L)',
-  'api = rimgui::acquire_api(); stopifnot(validate_handle(api) == 0L)',
-  'stopifnot(.Call(rimguiconsumer:::C_consumer_getter, api))',
+  'api = rayimgui::acquire_api(); stopifnot(validate_handle(api) == 0L)',
+  'stopifnot(.Call(rayimguiconsumer:::C_consumer_getter, api))',
   'restored = unserialize(serialize(api, NULL)); stopifnot(validate_handle(restored) == 2L)',
-  'rimgui::release_api(api); stopifnot(validate_handle(api) == 2L)',
-  'api = rimgui::acquire_api(); unloadNamespace("rimgui"); stopifnot(validate_handle(api) == 2L)',
+  'rayimgui::release_api(api); stopifnot(validate_handle(api) == 2L)',
+  'api = rayimgui::acquire_api(); unloadNamespace("rayimgui"); stopifnot(validate_handle(api) == 2L)',
   'stopifnot(run_editor("auto", headless = TRUE)$frames == 3)',
-  'gctorture(TRUE); api = rimgui::acquire_api(); stopifnot(validate_handle(api) == 0L); rimgui::release_api(api); gctorture(FALSE)'
+  'gctorture(TRUE); api = rayimgui::acquire_api(); stopifnot(validate_handle(api) == 0L); rayimgui::release_api(api); gctorture(FALSE)'
 ))
 if (Sys.info()[["sysname"]] == "Darwin") {
   deps <- system2("otool", c("-L", shQuote(dll)), stdout = TRUE)
@@ -126,7 +126,7 @@ if (Sys.info()[["sysname"]] == "Darwin") {
 cat(deps, refs, sep = "\n")
 stopifnot(
   !any(grepl(
-    "(lib(rimgui|imgui|glfw)|ImGui|ImGuizmo|_glfw|_gl[A-Z]|OpenGL)",
+    "(lib(rayimgui|imgui|glfw)|ImGui|ImGuizmo|_glfw|_gl[A-Z]|OpenGL)",
     c(deps, refs)
   ))
 )

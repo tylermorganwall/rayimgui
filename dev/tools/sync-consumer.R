@@ -1,9 +1,9 @@
 # Keep the independent consumer fixture synchronized with the public protocol.
 source("dev/tools/helpers.R")
-names <- c("rimgui_api.h", "rimgui_r.h", "LICENSE.protocol")
-sources <- c(file.path("inst/include/rimgui", names), "src/editor_client.h")
+names <- c("rayimgui_api.h", "rayimgui_r.h", "LICENSE.protocol")
+sources <- c(file.path("inst/include/rayimgui", names), "src/editor_client.h")
 targets <- c(
-  file.path("dev/consumer/src/rimgui", names),
+  file.path("dev/consumer/src/rayimgui", names),
   "dev/consumer/src/editor_client.h"
 )
 check <- "--check" %in% commandArgs(TRUE)

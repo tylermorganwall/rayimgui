@@ -583,7 +583,7 @@ int _glfwInitCocoa(void)
 
     [NSApplication sharedApplication];
 
-    // rimgui: preserve an existing R/RStudio application delegate.
+    // rayimgui: preserve an existing R/RStudio application delegate.
     if ([NSApp delegate] == nil)
     {
         _glfw.ns.delegate = [[GLFWApplicationDelegate alloc] init];
@@ -602,7 +602,7 @@ int _glfwInitCocoa(void)
 
     NSEvent* (^block)(NSEvent*) = ^ NSEvent* (NSEvent* event)
     {
-        if ([[[NSApp keyWindow] contentView] isKindOfClass:NSClassFromString(@"RimguiGLFWContentView")] &&
+        if ([[[NSApp keyWindow] contentView] isKindOfClass:NSClassFromString(@"RayimguiGLFWContentView")] &&
             ([event modifierFlags] & NSEventModifierFlagCommand))
             [[NSApp keyWindow] sendEvent:event];
 
@@ -616,7 +616,7 @@ int _glfwInitCocoa(void)
     if (_glfw.hints.init.ns.chdir)
         changeToResourcesDirectory();
 
-    // rimgui: leave the host's keyboard preferences unchanged.
+    // rayimgui: leave the host's keyboard preferences unchanged.
 
     [[NSNotificationCenter defaultCenter]
         addObserver:_glfw.ns.helper

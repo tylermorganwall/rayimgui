@@ -1,6 +1,6 @@
 # Developer benchmark driver. Timings are workload-specific, not a 60 Hz promise.
 # Supply callbacks for expensive renderer/sky work through a local R script.
-library(rimgui)
+library(rayimgui)
 args <- commandArgs(TRUE)
 workload <- new.env(parent = globalenv())
 if (length(args)) {

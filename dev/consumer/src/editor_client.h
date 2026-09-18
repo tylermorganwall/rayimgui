@@ -1,19 +1,19 @@
-/* Copyright (c) 2026 Tyler Morgan-Wall. MIT; rimgui/LICENSE.protocol.
+/* Copyright (c) 2026 Tyler Morgan-Wall. MIT; rayimgui/LICENSE.protocol.
  * Reusable C-only demonstration client. Owns all editor state and pixels.
  * No R, ImGui, GLFW, C++ or provider link dependency.
  */
-#ifndef RIMGUI_EDITOR_CLIENT_H
-#define RIMGUI_EDITOR_CLIENT_H
-#include "rimgui/rimgui_api.h"
+#ifndef RAYIMGUI_EDITOR_CLIENT_H
+#define RAYIMGUI_EDITOR_CLIENT_H
+#include "rayimgui/rayimgui_api.h"
 #include <math.h>
 #include <string.h>
 #include <stdlib.h>
 
 typedef struct editor_client {
-  const rimgui_api_v1* api;
-  rimgui_session_handle session;
-  rimgui_callback_handle callback;
-  rimgui_texture_handle texture;
+  const rayimgui_api_v1* api;
+  rayimgui_session_handle session;
+  rayimgui_callback_handle callback;
+  rayimgui_texture_handle texture;
   int32_t operation, mode, orthographic, paused, samples, selected, disabled;
   double roughness, color[3], intensity, exposure, sun[2], position[3];
   char path[256];
@@ -22,7 +22,7 @@ typedef struct editor_client {
   uint64_t version;
   uint64_t image_hash;
   uint32_t last_gizmo_flags;
-  rimgui_viewport_v1 last_viewport;
+  rayimgui_viewport_v1 last_viewport;
 } editor_client;
 
 static void editor_identity(float* m) {
@@ -87,7 +87,7 @@ static void editor_project(editor_client* c, const float* v, int* x, int* y) {
   *y = (int)(120 - 120 * fmaxf(-4, fminf(4, clip[1] / clip[3])));
 }
 // Hash visible state to avoid regenerating and uploading an unchanged preview.
-static int32_t editor_upload(editor_client* c, rimgui_error_v1* error) {
+static int32_t editor_upload(editor_client* c, rayimgui_error_v1* error) {
   /* An asymmetric test object, drawn by the consumer with its full matrix. */
   static const float vertices[5][4] = {{-0.8f, -0.4f, 0, 1},
                                        {0.9f, -0.4f, 0, 1},
@@ -107,7 +107,7 @@ static int32_t editor_upload(editor_client* c, rimgui_error_v1* error) {
   }
   hash = (hash ^ (uint64_t)c->orthographic) * UINT64_C(1099511628211);
   if (c->texture && hash == c->image_hash) {
-    return RIMGUI_OK;
+    return RAYIMGUI_OK;
   }
   editor_identity(c->projection);
   if (c->orthographic) {
@@ -152,15 +152,15 @@ static int32_t editor_upload(editor_client* c, rimgui_error_v1* error) {
     editor_line(c, x0, y0, x1, y1, 255, 170, 60);
   }
   {
-    rimgui_image_v1 image;
+    rayimgui_image_v1 image;
     memset(&image, 0, sizeof(image));
     image.struct_size = sizeof(image);
     image.width = 320;
     image.height = 240;
-    image.origin = RIMGUI_TOP_LEFT;
-    image.channels = RIMGUI_RGBA;
-    image.alpha = RIMGUI_OPAQUE;
-    image.color_space = RIMGUI_DISPLAY_ENCODED;
+    image.origin = RAYIMGUI_TOP_LEFT;
+    image.channels = RAYIMGUI_RGBA;
+    image.alpha = RAYIMGUI_OPAQUE;
+    image.color_space = RAYIMGUI_DISPLAY_ENCODED;
     image.row_stride = 320 * 4;
     image.buffer_length = sizeof(c->pixels);
     image.version = ++c->version;
@@ -168,15 +168,15 @@ static int32_t editor_upload(editor_client* c, rimgui_error_v1* error) {
     int32_t status =
         c->texture ? c->api->texture_update(c->session, c->texture, &image, error)
                    : c->api->texture_create(c->session, &image, &c->texture, error);
-    if (status == RIMGUI_OK) {
+    if (status == RAYIMGUI_OK) {
       c->image_hash = hash;
     }
     return status;
   }
 }
 
-static rimgui_widget_v1 editor_widget(uint32_t kind, uint64_t id, const char* label) {
-  rimgui_widget_v1 w;
+static rayimgui_widget_v1 editor_widget(uint32_t kind, uint64_t id, const char* label) {
+  rayimgui_widget_v1 w;
   memset(&w, 0, sizeof(w));
   w.struct_size = sizeof(w);
   w.kind = kind;
@@ -188,12 +188,12 @@ static rimgui_widget_v1 editor_widget(uint32_t kind, uint64_t id, const char* la
 }
 // This callback uses only the C protocol and caller-owned state. Rendering and
 // texture uploads happen after the provider returns to the idle phase.
-static int32_t editor_draw(const rimgui_api_v1* api, rimgui_session_handle session,
-                           void* userdata, rimgui_error_v1* error) {
+static int32_t editor_draw(const rayimgui_api_v1* api, rayimgui_session_handle session,
+                           void* userdata, rayimgui_error_v1* error) {
   editor_client* c = (editor_client*)userdata;
-  rimgui_widget_v1 w;
-  rimgui_item_v1 item = {sizeof(item), 0};
-  rimgui_viewport_v1 viewport;
+  rayimgui_widget_v1 w;
+  rayimgui_item_v1 item = {sizeof(item), 0};
+  rayimgui_viewport_v1 viewport;
   int32_t status;
   uint32_t flags;
   static const char* operations[] = {"Translate", "Rotate", "Scale"};
@@ -212,80 +212,80 @@ static int32_t editor_draw(const rimgui_api_v1* api, rimgui_session_handle sessi
   c->last_gizmo_flags = 0;
   memset(&c->last_viewport, 0, sizeof(c->last_viewport));
   c->last_viewport.struct_size = sizeof(c->last_viewport);
-  w = editor_widget(RIMGUI_WINDOW_BEGIN, 1, "Scene and render");
+  w = editor_widget(RAYIMGUI_WINDOW_BEGIN, 1, "Scene and render");
   w.width = 340;
   w.height = 690;
-  w.options = RIMGUI_WINDOW_MENU_BAR | RIMGUI_WINDOW_POSITION;
+  w.options = RAYIMGUI_WINDOW_MENU_BAR | RAYIMGUI_WINDOW_POSITION;
   w.x = 12;
   w.y = 12;
   DRAW();
-  if (item.flags & RIMGUI_VISIBLE) {
-    SIMPLE(RIMGUI_MENU_BAR_BEGIN, 2, "");
-    if (item.flags & RIMGUI_VISIBLE) {
-      SIMPLE(RIMGUI_MENU_BEGIN, 3, "Editor");
-      if (item.flags & RIMGUI_VISIBLE) {
-        SIMPLE(RIMGUI_MENU_ITEM, 4, "Close");
-        if (item.flags & RIMGUI_CHANGED) {
+  if (item.flags & RAYIMGUI_VISIBLE) {
+    SIMPLE(RAYIMGUI_MENU_BAR_BEGIN, 2, "");
+    if (item.flags & RAYIMGUI_VISIBLE) {
+      SIMPLE(RAYIMGUI_MENU_BEGIN, 3, "Editor");
+      if (item.flags & RAYIMGUI_VISIBLE) {
+        SIMPLE(RAYIMGUI_MENU_ITEM, 4, "Close");
+        if (item.flags & RAYIMGUI_CHANGED) {
           api->request_close(session, error);
         }
       }
-      SIMPLE(RIMGUI_MENU_END, 0, "");
+      SIMPLE(RAYIMGUI_MENU_END, 0, "");
     }
-    SIMPLE(RIMGUI_MENU_BAR_END, 0, "");
-    SIMPLE(RIMGUI_TEXT, 0, "Native CPU image and transform editor");
-    SIMPLE(RIMGUI_TREE_BEGIN, 5, "Scene");
-    if (item.flags & RIMGUI_VISIBLE) {
-      SIMPLE(RIMGUI_TEXT, 0, "Asymmetric five-sided test object");
-      w = editor_widget(RIMGUI_CHECKBOX, 6, "Selected");
+    SIMPLE(RAYIMGUI_MENU_BAR_END, 0, "");
+    SIMPLE(RAYIMGUI_TEXT, 0, "Native CPU image and transform editor");
+    SIMPLE(RAYIMGUI_TREE_BEGIN, 5, "Scene");
+    if (item.flags & RAYIMGUI_VISIBLE) {
+      SIMPLE(RAYIMGUI_TEXT, 0, "Asymmetric five-sided test object");
+      w = editor_widget(RAYIMGUI_CHECKBOX, 6, "Selected");
       w.integers = &c->selected;
       w.count = 1;
       DRAW();
     }
-    SIMPLE(RIMGUI_TREE_END, 0, "");
-    w = editor_widget(RIMGUI_COMBO, 7, "Gizmo");
+    SIMPLE(RAYIMGUI_TREE_END, 0, "");
+    w = editor_widget(RAYIMGUI_COMBO, 7, "Gizmo");
     w.integers = &c->operation;
     w.count = 1;
     w.choices = operations;
     w.choice_lengths = lengths;
     w.choice_count = 3;
     DRAW();
-    w = editor_widget(RIMGUI_CHECKBOX, 8, "World space");
+    w = editor_widget(RAYIMGUI_CHECKBOX, 8, "World space");
     w.integers = &c->mode;
     w.count = 1;
     DRAW();
-    w = editor_widget(RIMGUI_CHECKBOX, 9, "Orthographic camera");
+    w = editor_widget(RAYIMGUI_CHECKBOX, 9, "Orthographic camera");
     w.integers = &c->orthographic;
     w.count = 1;
     DRAW();
-    SIMPLE(RIMGUI_SEPARATOR, 0, "");
-    SIMPLE(RIMGUI_TEXT, 0, "Material");
-    w = editor_widget(RIMGUI_COLOR, 10, "Base color");
+    SIMPLE(RAYIMGUI_SEPARATOR, 0, "");
+    SIMPLE(RAYIMGUI_TEXT, 0, "Material");
+    w = editor_widget(RAYIMGUI_COLOR, 10, "Base color");
     w.numbers = c->color;
     w.count = 3;
     w.fraction = c->intensity;
     DRAW();
     c->intensity = w.fraction;
-    w = editor_widget(RIMGUI_DOUBLE, 11, "Roughness");
+    w = editor_widget(RAYIMGUI_DOUBLE, 11, "Roughness");
     w.numbers = &c->roughness;
     w.count = 1;
     w.minimum = 0;
     w.maximum = 1;
     DRAW();
-    SIMPLE(RIMGUI_SEPARATOR, 0, "");
-    SIMPLE(RIMGUI_TEXT, 0, "Environment (consumer-owned state)");
-    w = editor_widget(RIMGUI_DOUBLE, 12, "Sun elevation / azimuth");
+    SIMPLE(RAYIMGUI_SEPARATOR, 0, "");
+    SIMPLE(RAYIMGUI_TEXT, 0, "Environment (consumer-owned state)");
+    w = editor_widget(RAYIMGUI_DOUBLE, 12, "Sun elevation / azimuth");
     w.numbers = c->sun;
     w.count = 2;
     w.speed = 0.1;
     DRAW();
     flags = item.flags;
-    if (flags & (RIMGUI_BEGIN | RIMGUI_UPDATE | RIMGUI_COMMIT)) {
-      rimgui_event_v1 event;
+    if (flags & (RAYIMGUI_BEGIN | RAYIMGUI_UPDATE | RAYIMGUI_COMMIT)) {
+      rayimgui_event_v1 event;
       memset(&event, 0, sizeof(event));
       event.struct_size = sizeof(event);
-      event.phase = (flags & RIMGUI_COMMIT)  ? RIMGUI_COMMIT
-                    : (flags & RIMGUI_BEGIN) ? RIMGUI_BEGIN
-                                             : RIMGUI_UPDATE;
+      event.phase = (flags & RAYIMGUI_COMMIT)  ? RAYIMGUI_COMMIT
+                    : (flags & RAYIMGUI_BEGIN) ? RAYIMGUI_BEGIN
+                                             : RAYIMGUI_UPDATE;
       event.application_id = 12;
       event.command = 1;
       event.count = 2;
@@ -296,54 +296,54 @@ static int32_t editor_draw(const rimgui_api_v1* api, rimgui_session_handle sessi
         return status;
       }
     }
-    w = editor_widget(RIMGUI_INPUT_TEXT, 13, "Environment path");
+    w = editor_widget(RAYIMGUI_INPUT_TEXT, 13, "Environment path");
     w.text = c->path;
     w.text_capacity = sizeof(c->path);
     DRAW();
-    SIMPLE(RIMGUI_TOOLTIP, 0, "Editing a path does not launch a shell or load a file.");
-    w = editor_widget(RIMGUI_DOUBLE, 14, "Exposure");
+    SIMPLE(RAYIMGUI_TOOLTIP, 0, "Editing a path does not launch a shell or load a file.");
+    w = editor_widget(RAYIMGUI_DOUBLE, 14, "Exposure");
     w.numbers = &c->exposure;
     w.count = 1;
     w.speed = 0.05;
     DRAW();
-    w = editor_widget(RIMGUI_INT, 15, "Samples");
+    w = editor_widget(RAYIMGUI_INT, 15, "Samples");
     w.integers = &c->samples;
     w.count = 1;
     w.minimum = 1;
     w.maximum = 4096;
     w.speed = 1;
     DRAW();
-    w = editor_widget(RIMGUI_CHECKBOX, 16, "Pause");
+    w = editor_widget(RAYIMGUI_CHECKBOX, 16, "Pause");
     w.integers = &c->paused;
     w.count = 1;
     DRAW();
-    w = editor_widget(RIMGUI_PROGRESS, 17, "Editor ready");
+    w = editor_widget(RAYIMGUI_PROGRESS, 17, "Editor ready");
     w.fraction = 1;
     w.width = 240;
     w.height = 18;
     DRAW();
-    SIMPLE(RIMGUI_BUTTON, 18, "Reset transform");
-    if (item.flags & RIMGUI_CHANGED) {
+    SIMPLE(RAYIMGUI_BUTTON, 18, "Reset transform");
+    if (item.flags & RAYIMGUI_CHANGED) {
       editor_identity(c->model);
     }
   }
-  SIMPLE(RIMGUI_WINDOW_END, 0, "");
-  w = editor_widget(RIMGUI_WINDOW_BEGIN, 19, "Viewport");
+  SIMPLE(RAYIMGUI_WINDOW_END, 0, "");
+  w = editor_widget(RAYIMGUI_WINDOW_BEGIN, 19, "Viewport");
   w.width = 720;
   w.height = 620;
-  w.options = RIMGUI_WINDOW_POSITION;
+  w.options = RAYIMGUI_WINDOW_POSITION;
   w.x = 365;
   w.y = 12;
   DRAW();
-  if (item.flags & RIMGUI_VISIBLE) {
-    SIMPLE(RIMGUI_TEXT,
+  if (item.flags & RAYIMGUI_VISIBLE) {
+    SIMPLE(RAYIMGUI_TEXT,
            0,
            "Drag axes or rings. Escape cancels. Matrix stays authoritative.");
-    w = editor_widget(RIMGUI_IMAGE, 20, "");
+    w = editor_widget(RAYIMGUI_IMAGE, 20, "");
     w.texture = c->texture;
     w.height = 480;
     DRAW();
-    if (item.flags & RIMGUI_VISIBLE) {
+    if (item.flags & RAYIMGUI_VISIBLE) {
       memset(&viewport, 0, sizeof(viewport));
       viewport.struct_size = sizeof(viewport);
       status = api->viewport(session, &viewport, error);
@@ -351,12 +351,12 @@ static int32_t editor_draw(const rimgui_api_v1* api, rimgui_session_handle sessi
         return status;
       }
       if (c->selected) {
-        rimgui_gizmo_v1 gizmo;
+        rayimgui_gizmo_v1 gizmo;
         memset(&gizmo, 0, sizeof(gizmo));
         gizmo.struct_size = sizeof(gizmo);
         gizmo.operation = (uint32_t)c->operation + 1;
-        gizmo.mode = c->mode ? RIMGUI_WORLD : RIMGUI_LOCAL;
-        gizmo.projection = c->orthographic ? RIMGUI_ORTHOGRAPHIC : RIMGUI_PERSPECTIVE;
+        gizmo.mode = c->mode ? RAYIMGUI_WORLD : RAYIMGUI_LOCAL;
+        gizmo.projection = c->orthographic ? RAYIMGUI_ORTHOGRAPHIC : RAYIMGUI_PERSPECTIVE;
         gizmo.id = 100;
         gizmo.view = c->view;
         gizmo.projection_matrix = c->projection;
@@ -375,14 +375,14 @@ static int32_t editor_draw(const rimgui_api_v1* api, rimgui_session_handle sessi
       }
     }
   }
-  SIMPLE(RIMGUI_WINDOW_END, 0, "");
+  SIMPLE(RAYIMGUI_WINDOW_END, 0, "");
 #undef DRAW
 #undef SIMPLE
-  return RIMGUI_OK;
+  return RAYIMGUI_OK;
 }
 
-static void editor_init(editor_client* c, const rimgui_api_v1* api,
-                        rimgui_session_handle session) {
+static void editor_init(editor_client* c, const rayimgui_api_v1* api,
+                        rayimgui_session_handle session) {
   memset(c, 0, sizeof(*c));
   c->api = api;
   c->session = session;

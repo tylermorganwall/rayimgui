@@ -17,5 +17,5 @@ A list of build flags, runtime usability, and a probe diagnostic.
 Compiled support does not prove runtime display availability.
 }
 \examples{
-rimgui::capabilities()
+rayimgui::capabilities()
 }

@@ -4,7 +4,7 @@
  
  - (void)mouseDown:(NSEvent *)event
  {
-+    // rimgui: explicitly transfer keyboard ownership on a user click.
++    // rayimgui: explicitly transfer keyboard ownership on a user click.
 +    if (![NSApp isActive] || ![window->ns.object isKeyWindow])
 +        _glfwFocusWindowCocoa(window);
 +    [window->ns.object makeFirstResponder:self];
@@ -15,7 +15,7 @@
  
  - (void)rightMouseDown:(NSEvent *)event
  {
-+    // rimgui: explicitly transfer keyboard ownership on a user click.
++    // rayimgui: explicitly transfer keyboard ownership on a user click.
 +    if (![NSApp isActive] || ![window->ns.object isKeyWindow])
 +        _glfwFocusWindowCocoa(window);
 +    [window->ns.object makeFirstResponder:self];
@@ -26,7 +26,7 @@
  
  - (void)otherMouseDown:(NSEvent *)event
  {
-+    // rimgui: explicitly transfer keyboard ownership on a user click.
++    // rayimgui: explicitly transfer keyboard ownership on a user click.
 +    if (![NSApp isActive] || ![window->ns.object isKeyWindow])
 +        _glfwFocusWindowCocoa(window);
 +    [window->ns.object makeFirstResponder:self];
@@ -38,7 +38,7 @@
      _glfwInputKey(window, key, [event keyCode], GLFW_PRESS, mods);
  
 -    [self interpretKeyEvents:@[event]];
-+    // rimgui: no text interpretation or accent popup for viewport shortcuts.
++    // rayimgui: no text interpretation or accent popup for viewport shortcuts.
 +    if (window->callbacks.character || window->callbacks.charmods)
 +        [self interpretKeyEvents:@[event]];
  }

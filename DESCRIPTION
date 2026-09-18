@@ -1,4 +1,4 @@
-Package: rimgui
+Package: rayimgui
 Type: Package
 Title: Optional Native Editor Service for R Packages
 Version: 0.0.6

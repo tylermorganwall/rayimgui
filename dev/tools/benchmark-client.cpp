@@ -3,7 +3,7 @@
 #include <Rinternals.h>
 #include <R_ext/Rdynload.h>
 #include <R_ext/Visibility.h>
-#include "rimgui/rimgui_r.h"
+#include "rayimgui/rayimgui_r.h"
 #include <chrono>
 #include <vector>
 #include <cstring>
@@ -11,9 +11,9 @@
 #include <cstdio>
 
 static volatile uint64_t sink = 0;
-static int32_t dispatch(const rimgui_api_v1*, uint64_t, void*, rimgui_error_v1*) {
+static int32_t dispatch(const rayimgui_api_v1*, uint64_t, void*, rayimgui_error_v1*) {
   sink = sink + 1;
-  return RIMGUI_OK;
+  return RAYIMGUI_OK;
 }
 
 static double elapsed(std::chrono::steady_clock::time_point begin) {
@@ -22,13 +22,13 @@ static double elapsed(std::chrono::steady_clock::time_point begin) {
       .count();
 }
 
-static int benchmark(const rimgui_api_v1* api, bool native, double* result,
+static int benchmark(const rayimgui_api_v1* api, bool native, double* result,
                      char* message, size_t capacity) {
   uint64_t session = 0, texture = 0;
-  rimgui_error_v1 error{sizeof(error), 0, message, static_cast<uint32_t>(capacity)};
+  rayimgui_error_v1 error{sizeof(error), 0, message, static_cast<uint32_t>(capacity)};
   try {
-    rimgui_session_desc_v1 desc{sizeof(desc),
-                                native ? RIMGUI_HIDDEN : RIMGUI_HEADLESS,
+    rayimgui_session_desc_v1 desc{sizeof(desc),
+                                native ? RAYIMGUI_HIDDEN : RAYIMGUI_HEADLESS,
                                 "Benchmark",
                                 9,
                                 640,
@@ -37,13 +37,13 @@ static int benchmark(const rimgui_api_v1* api, bool native, double* result,
       throw std::runtime_error(message);
     }
     std::vector<uint8_t> pixels(512 * 512 * 4, 127);
-    rimgui_image_v1 image{sizeof(image),
+    rayimgui_image_v1 image{sizeof(image),
                           512,
                           512,
-                          RIMGUI_TOP_LEFT,
-                          RIMGUI_RGBA,
-                          RIMGUI_OPAQUE,
-                          RIMGUI_DISPLAY_ENCODED,
+                          RAYIMGUI_TOP_LEFT,
+                          RAYIMGUI_RGBA,
+                          RAYIMGUI_OPAQUE,
+                          RAYIMGUI_DISPLAY_ENCODED,
                           2048,
                           pixels.size(),
                           1,
@@ -52,7 +52,7 @@ static int benchmark(const rimgui_api_v1* api, bool native, double* result,
       throw std::runtime_error(message);
     }
     for (int sample = 0; sample < 31; ++sample) {
-      rimgui_draw_ui_v1 volatile callback = dispatch;
+      rayimgui_draw_ui_v1 volatile callback = dispatch;
       auto begin = std::chrono::steady_clock::now();
       for (int i = 0; i < 100000; ++i) {
         callback(api, session, nullptr, &error);
@@ -86,10 +86,10 @@ static int benchmark(const rimgui_api_v1* api, bool native, double* result,
   }
 }
 extern "C" SEXP run_benchmark(SEXP handle, SEXP native) {
-  const rimgui_api_v1* api = nullptr;
+  const rayimgui_api_v1* api = nullptr;
   double samples[93];
   char error[512]{};
-  if (rimgui_api_from_R_v1(handle, sizeof(*api), RIMGUI_CAP_RGBA8, &api)) {
+  if (rayimgui_api_from_R_v1(handle, sizeof(*api), RAYIMGUI_CAP_RGBA8, &api)) {
     Rf_error("Invalid benchmark API");
   }
   if (benchmark(api, Rf_asLogical(native) == TRUE, samples, error, sizeof(error))) {

@@ -2,22 +2,22 @@
 #include <Rinternals.h>
 #include <R_ext/Rdynload.h>
 #include <R_ext/Visibility.h>
-#include "rimgui/rimgui_r.h"
+#include "rayimgui/rayimgui_r.h"
 extern SEXP consumer_run_c(SEXP, SEXP, SEXP, SEXP);
 extern SEXP consumer_run_cpp(SEXP, SEXP, SEXP, SEXP);
 extern SEXP consumer_validate(SEXP);
 static SEXP consumer_getter(SEXP handle) {
-  const rimgui_api_v1* table = NULL;
-  if (rimgui_api_from_R_v1(handle, sizeof(*table), 0, &table)) {
+  const rayimgui_api_v1* table = NULL;
+  if (rayimgui_api_from_R_v1(handle, sizeof(*table), 0, &table)) {
     Rf_error("Invalid API handle");
   }
   /* Test the separate hard-dependency getter only after explicit acquisition. */
-  rimgui_get_api_v1_fn getter =
-      (rimgui_get_api_v1_fn)R_GetCCallable("rimgui", "rimgui_get_api_v1");
+  rayimgui_get_api_v1_fn getter =
+      (rayimgui_get_api_v1_fn)R_GetCCallable("rayimgui", "rayimgui_get_api_v1");
   return Rf_ScalarLogical(getter(1) == table && getter(2) == NULL);
 }
 
-void attribute_visible R_init_rimguiconsumer(DllInfo* dll) {
+void attribute_visible R_init_rayimguiconsumer(DllInfo* dll) {
   static const R_CallMethodDef methods[] = {
       {"consumer_run_c", (DL_FUNC)&consumer_run_c, 4},
       {"consumer_run_cpp", (DL_FUNC)&consumer_run_cpp, 4},

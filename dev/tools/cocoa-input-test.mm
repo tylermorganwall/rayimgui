@@ -5,7 +5,7 @@
 #include <R.h>
 #include <Rinternals.h>
 #include <R_ext/Rdynload.h>
-#include "rimgui/rimgui_api.h"
+#include "rayimgui/rayimgui_api.h"
 #include <cstring>
 #include <stdexcept>
 #include <string>
@@ -24,15 +24,15 @@ struct State {
   char text[32]{};
   int32_t number = 2026, fast = 0;
   unsigned presses = 0;
-  rimgui_texture_handle texture = 0;
-  rimgui_viewport_v1 viewport{sizeof(viewport)};
+  rayimgui_texture_handle texture = 0;
+  rayimgui_viewport_v1 viewport{sizeof(viewport)};
 };
-static int32_t draw(const rimgui_api_v1* api, uint64_t session, void* data,
-                    rimgui_error_v1* error) {
+static int32_t draw(const rayimgui_api_v1* api, uint64_t session, void* data,
+                    rayimgui_error_v1* error) {
   State& state = *static_cast<State*>(data);
-  rimgui_item_v1 item{sizeof(item)};
+  rayimgui_item_v1 item{sizeof(item)};
   auto widget = [&](uint32_t kind, uint64_t id, const char* label) {
-    rimgui_widget_v1 w{};
+    rayimgui_widget_v1 w{};
     w.struct_size = sizeof(w);
     w.kind = kind;
     w.id = id;
@@ -46,49 +46,49 @@ static int32_t draw(const rimgui_api_v1* api, uint64_t session, void* data,
     if (status)                                                                        \
       return status;                                                                   \
   } while (0)
-  auto w = widget(RIMGUI_WINDOW_BEGIN, 1, "Controls");
+  auto w = widget(RAYIMGUI_WINDOW_BEGIN, 1, "Controls");
   w.width = 260;
   w.height = 240;
   w.x = 0;
   w.y = 0;
-  w.options = RIMGUI_WINDOW_POSITION;
+  w.options = RAYIMGUI_WINDOW_POSITION;
   DRAW();
-  w = widget(RIMGUI_INPUT_TEXT, 2, "Text");
+  w = widget(RAYIMGUI_INPUT_TEXT, 2, "Text");
   w.text = state.text;
   w.text_capacity = sizeof(state.text);
   DRAW();
-  w = widget(RIMGUI_INT, 3, "Year");
+  w = widget(RAYIMGUI_INT, 3, "Year");
   w.integers = &state.number;
   w.count = 1;
   w.minimum = 1;
   w.maximum = 9999;
   w.speed = 1;
   DRAW();
-  w = widget(RIMGUI_CHECKBOX, 4, "Fast");
+  w = widget(RAYIMGUI_CHECKBOX, 4, "Fast");
   w.integers = &state.fast;
   w.count = 1;
   DRAW();
-  w = widget(RIMGUI_WINDOW_END, 0, "");
+  w = widget(RAYIMGUI_WINDOW_END, 0, "");
   DRAW();
-  w = widget(RIMGUI_WINDOW_BEGIN, 5, "Image");
+  w = widget(RAYIMGUI_WINDOW_BEGIN, 5, "Image");
   w.width = 260;
   w.height = 240;
   w.x = 270;
   w.y = 0;
-  w.options = RIMGUI_WINDOW_POSITION | RIMGUI_WINDOW_VIEWPORT;
+  w.options = RAYIMGUI_WINDOW_POSITION | RAYIMGUI_WINDOW_VIEWPORT;
   DRAW();
-  w = widget(RIMGUI_IMAGE, 6, "");
+  w = widget(RAYIMGUI_IMAGE, 6, "");
   w.texture = state.texture;
   w.width = 200;
   w.height = 150;
   DRAW();
   api->viewport(session, &state.viewport, error);
-  rimgui_input_v1 input{sizeof(input)};
+  rayimgui_input_v1 input{sizeof(input)};
   api->input(session, &input, error);
-  if (input.keys_pressed & RIMGUI_KEY_BIT(RIMGUI_KEY_F)) {
+  if (input.keys_pressed & RAYIMGUI_KEY_BIT(RAYIMGUI_KEY_F)) {
     ++state.presses;
   }
-  w = widget(RIMGUI_WINDOW_END, 0, "");
+  w = widget(RAYIMGUI_WINDOW_END, 0, "");
   DRAW();
 #undef DRAW
   return 0;
@@ -101,12 +101,12 @@ static void check(bool value, const char* message) {
 }
 
 extern "C" SEXP cocoa_input_test() {
-  auto get = reinterpret_cast<rimgui_get_api_v1_fn>(
-      R_GetCCallable("rimgui", "rimgui_get_api_v1"));
+  auto get = reinterpret_cast<rayimgui_get_api_v1_fn>(
+      R_GetCCallable("rayimgui", "rayimgui_get_api_v1"));
   const auto* api = get(1);
   uint64_t session = 0, callback = 0;
   char buffer[512]{};
-  rimgui_error_v1 error{sizeof(error), 0, buffer, sizeof(buffer)};
+  rayimgui_error_v1 error{sizeof(error), 0, buffer, sizeof(buffer)};
   std::string failure;
   NSWindow* other = nil;
   Class viewClass = Nil;
@@ -121,8 +121,8 @@ extern "C" SEXP cocoa_input_test() {
     id pressAndHold = [[NSUserDefaults standardUserDefaults]
         objectForKey:@"ApplePressAndHoldEnabled"];
     try {
-      rimgui_session_desc_v1 desc{
-          sizeof(desc), RIMGUI_HIDDEN, "Input regression", 16, 540, 260};
+      rayimgui_session_desc_v1 desc{
+          sizeof(desc), RAYIMGUI_HIDDEN, "Input regression", 16, 540, 260};
       check(api->open(&desc, &session, &error) == 0, buffer);
       check([NSApp activationPolicy] == NSApplicationActivationPolicyProhibited,
             "Hidden probe changed activation policy");
@@ -149,22 +149,22 @@ extern "C" SEXP cocoa_input_test() {
                           method_getTypeEncoding(method));
       State state;
       uint8_t pixels[16]{};
-      rimgui_image_v1 image{};
+      rayimgui_image_v1 image{};
       image.struct_size = sizeof(image);
       image.width = 2;
       image.height = 2;
-      image.origin = RIMGUI_TOP_LEFT;
-      image.channels = RIMGUI_RGBA;
-      image.alpha = RIMGUI_OPAQUE;
-      image.color_space = RIMGUI_DISPLAY_ENCODED;
+      image.origin = RAYIMGUI_TOP_LEFT;
+      image.channels = RAYIMGUI_RGBA;
+      image.alpha = RAYIMGUI_OPAQUE;
+      image.color_space = RAYIMGUI_DISPLAY_ENCODED;
       image.row_stride = 8;
       image.buffer_length = sizeof(pixels);
       image.version = 1;
       image.pixels = pixels;
       check(api->texture_create(session, &image, &state.texture, &error) == 0, buffer);
-      rimgui_callback_v1 cb{sizeof(cb), 1, draw, &state};
+      rayimgui_callback_v1 cb{sizeof(cb), 1, draw, &state};
       check(api->register_callback(session, &cb, &callback, &error) == 0, buffer);
-      rimgui_step_v1 step{sizeof(step)};
+      rayimgui_step_v1 step{sizeof(step)};
       auto frame = [&]() {
         check(api->step(session, &step, &error) == 0, buffer);
       };

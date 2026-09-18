@@ -961,7 +961,7 @@ namespace IMGUIZMO_NAMESPACE
       gContext.mWidth = width;
       gContext.mHeight = height;
       gContext.mXMax = gContext.mX + gContext.mWidth;
-      gContext.mYMax = gContext.mY + height; // rimgui: vertical viewport bound
+      gContext.mYMax = gContext.mY + height; // rayimgui: vertical viewport bound
       gContext.mDisplayRatio = width / height;
    }
 
@@ -1954,7 +1954,7 @@ namespace IMGUIZMO_NAMESPACE
          dirPlaneX.TransformVector(gContext.mModelLocal);
          dirPlaneY.TransformVector(gContext.mModelLocal);
 
-         // rimgui: pick the visible screen segment, not a ray projected onto
+         // rayimgui: pick the visible screen segment, not a ray projected onto
          // an axis-normal plane (which can intersect at the camera itself).
          if (!belowAxisLimit || isAxisMasked)
             continue;
@@ -2293,7 +2293,7 @@ namespace IMGUIZMO_NAMESPACE
          }
          if (CanActivate() && type != MT_NONE)
          {
-            // rimgui: use a plane containing the scale axis and facing the
+            // rayimgui: use a plane containing the scale axis and facing the
             // camera. A fixed local-axis plane can be edge-on to the mouse ray.
             vec_t planeNormal = -gContext.mCameraDir;
             if (type >= MT_SCALE_X && type <= MT_SCALE_Z)
@@ -2343,7 +2343,7 @@ namespace IMGUIZMO_NAMESPACE
             delta = axisValue * lengthOnAxis;
 
             vec_t baseVector = gContext.mTranslationPlanOrigin - gContext.mModelLocal.v.position;
-            // rimgui: retain the last scale for a degenerate intersection.
+            // rayimgui: retain the last scale for a degenerate intersection.
             const float divisor = Dot(axisValue, baseVector);
             if (fabsf(divisor) > FLT_EPSILON * fabsf(gContext.mScreenFactor) &&
                 fabsf(gContext.mTranslationPlan.Dot3(gContext.mRayVector)) > FLT_EPSILON)

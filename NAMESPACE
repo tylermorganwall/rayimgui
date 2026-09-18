@@ -1,4 +1,4 @@
-useDynLib(rimgui, .registration = TRUE, .fixes = "C_")
+useDynLib(rayimgui, .registration = TRUE, .fixes = "C_")
 export(acquire_api)
 export(release_api)
 export(capabilities)

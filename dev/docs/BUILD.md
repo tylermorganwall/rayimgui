@@ -1,4 +1,4 @@
-# Building and updating rimgui
+# Building and updating rayimgui
 
 ```
 R CMD INSTALL --configure-args=--with-gui=auto .
@@ -6,7 +6,7 @@ R CMD INSTALL --configure-args=--with-gui=glfw .
 R CMD INSTALL --configure-args=--with-gui=none .
 ```
 
-`RIMGUI_GUI` supplies the same choice, useful for checks and CI. Explicit GLFW
+`RAYIMGUI_GUI` supplies the same choice, useful for checks and CI. Explicit GLFW
 fails on missing prerequisites. Auto chooses none only for detected missing
 prerequisites; compiler/linker failures remain failures. DISPLAY is never used
 to choose a build. A native build on a machine without a usable display is
@@ -87,9 +87,9 @@ downstream callback from a destructor or OS callback. See ASSERTIONS.md.
 
 ```
 MAKEFLAGS=-j2 Rscript --vanilla dev/tools/optional-consumer.R
-RIMGUI_GUI=glfw MAKEFLAGS=-j2 Rscript --vanilla dev/tools/lifecycle-spike.R
+RAYIMGUI_GUI=glfw MAKEFLAGS=-j2 Rscript --vanilla dev/tools/lifecycle-spike.R
 R CMD build .
-RIMGUI_GUI=none R CMD check --as-cran rimgui_0.0.4.tar.gz
+RAYIMGUI_GUI=none R CMD check --as-cran rayimgui_0.0.4.tar.gz
 ```
 
 Native tests require explicit invocation, use finite frame counts, and close

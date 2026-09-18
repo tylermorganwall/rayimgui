@@ -32,7 +32,7 @@ Headless `R CMD check --no-manual --no-vignettes` passed.
 See [development setup](../README.md) for R dependencies and commands. Scripts
 run from the repository root; `R_LIBS` can select a temporary installed build.
 The optional-consumer test's provider-absent case requires an R library setup
-without an existing rimgui installation.
+without an existing rayimgui installation.
 
 ## Limits
 

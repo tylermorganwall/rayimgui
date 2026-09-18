@@ -38,7 +38,7 @@ Do not interpret the bounded tests as a complete memory-safety proof.
 Upstream diagnostic suppression pragmas and MSVC runtime-check suppression
 macros were removed by a recorded patch after the CRAN-style pragma audit
 flagged suppressed format, overflow and buffer diagnostics. Compiler diagnostics
-remain active for the vendored implementation. rimgui adds no `-w` or broad
+remain active for the vendored implementation. rayimgui adds no `-w` or broad
 warning suppression. Apple's
 OpenGL deprecation warnings remain visible. Shader logs are captured into a
 bounded native buffer; shader failure is propagated instead of continuing.

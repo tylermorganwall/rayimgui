@@ -2,28 +2,28 @@
 #include <R.h>
 #include <Rinternals.h>
 #include <R_ext/Utils.h>
-#include "rimgui/rimgui_r.h"
+#include "rayimgui/rayimgui_r.h"
 #include "editor_client.h"
 #include <stdio.h>
 
 typedef struct consumer_run {
-  const rimgui_api_v1* api;
-  rimgui_session_handle session;
+  const rayimgui_api_v1* api;
+  rayimgui_session_handle session;
   editor_client* editor;
-  rimgui_draw_ui_v1 draw;
+  rayimgui_draw_ui_v1 draw;
   int frames, headless, fail_callback, status;
   uint64_t completed;
   char message[512];
-  rimgui_error_v1 error;
+  rayimgui_error_v1 error;
 } consumer_run;
 
-static int32_t failing_draw(const rimgui_api_v1* a, rimgui_session_handle h, void* u,
-                            rimgui_error_v1* e) {
+static int32_t failing_draw(const rayimgui_api_v1* a, rayimgui_session_handle h, void* u,
+                            rayimgui_error_v1* e) {
   (void)a;
   (void)h;
   (void)u;
   (void)e;
-  return RIMGUI_CALLBACK_ERROR;
+  return RAYIMGUI_CALLBACK_ERROR;
 }
 /* Close first: registered callbacks borrow the editor state freed below. */
 static void consumer_cleanup(void* data, Rboolean jump) {
@@ -38,19 +38,19 @@ static void consumer_cleanup(void* data, Rboolean jump) {
 
 static SEXP consumer_body(void* data) {
   consumer_run* run = (consumer_run*)data;
-  rimgui_session_desc_v1 desc;
-  rimgui_callback_v1 callback;
-  rimgui_step_v1 step;
+  rayimgui_session_desc_v1 desc;
+  rayimgui_callback_v1 callback;
+  rayimgui_step_v1 step;
   int i;
   memset(&desc, 0, sizeof(desc));
   desc.struct_size = sizeof(desc);
-  desc.flags = run->headless ? RIMGUI_HEADLESS : 0;
+  desc.flags = run->headless ? RAYIMGUI_HEADLESS : 0;
   desc.width = 1100;
   desc.height = 760;
   desc.title = "Independent optional consumer";
   desc.title_length = 29;
   run->status = run->api->open(&desc, &run->session, &run->error);
-  if (run->status == RIMGUI_BACKEND_NOT_BUILT || run->status == RIMGUI_BACKEND_INIT) {
+  if (run->status == RAYIMGUI_BACKEND_NOT_BUILT || run->status == RAYIMGUI_BACKEND_INIT) {
     return R_NilValue;
   }
   if (run->status) {
@@ -77,7 +77,7 @@ static SEXP consumer_body(void* data) {
   memset(&step, 0, sizeof(step));
   step.struct_size = sizeof(step);
   for (i = 0; i < run->frames; ++i) {
-    rimgui_event_v1 event;
+    rayimgui_event_v1 event;
     run->status = run->api->step(run->session, &step, &run->error);
     if (run->status) {
       Rf_error("Consumer frame [%d]: %s", run->status, run->message);
@@ -89,7 +89,7 @@ static SEXP consumer_body(void* data) {
     }
     memset(&event, 0, sizeof(event));
     event.struct_size = sizeof(event);
-    while (run->api->event_poll(run->session, &event, &run->error) == RIMGUI_OK) {
+    while (run->api->event_poll(run->session, &event, &run->error) == RAYIMGUI_OK) {
       /* Coarse application commits belong here, after step unwinds. */
     }
     run->status = editor_upload(run->editor, &run->error);
@@ -105,7 +105,7 @@ static SEXP consumer_body(void* data) {
   return R_NilValue;
 }
 SEXP consumer_run_impl(SEXP handle, SEXP frames, SEXP headless, SEXP fail,
-                       rimgui_draw_ui_v1 draw) {
+                       rayimgui_draw_ui_v1 draw) {
   consumer_run run;
   SEXP continuation, result, names;
   const char* labels[] = {"path", "frames", "status", "reason"};
@@ -123,9 +123,9 @@ SEXP consumer_run_impl(SEXP handle, SEXP frames, SEXP headless, SEXP fail,
     Rf_error("Invalid consumer arguments");
   }
   run.status =
-      rimgui_api_from_R_v1(handle,
-                           sizeof(rimgui_api_v1),
-                           RIMGUI_CAP_WIDGETS | RIMGUI_CAP_GIZMO | RIMGUI_CAP_RGBA8,
+      rayimgui_api_from_R_v1(handle,
+                           sizeof(rayimgui_api_v1),
+                           RAYIMGUI_CAP_WIDGETS | RAYIMGUI_CAP_GIZMO | RAYIMGUI_CAP_RGBA8,
                            &run.api);
   if (run.status) {
     snprintf(run.message, sizeof(run.message), "abi_incompatible");
@@ -151,7 +151,7 @@ SEXP consumer_run_c(SEXP handle, SEXP frames, SEXP headless, SEXP fail) {
   return consumer_run_impl(handle, frames, headless, fail, editor_draw);
 }
 SEXP consumer_validate(SEXP handle) {
-  const rimgui_api_v1* api = NULL;
+  const rayimgui_api_v1* api = NULL;
   return Rf_ScalarInteger(
-      rimgui_api_from_R_v1(handle, sizeof(rimgui_api_v1), RIMGUI_CAP_WIDGETS, &api));
+      rayimgui_api_from_R_v1(handle, sizeof(rayimgui_api_v1), RAYIMGUI_CAP_WIDGETS, &api));
 }

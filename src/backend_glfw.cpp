@@ -6,8 +6,8 @@
 #ifdef __APPLE__
 #include <OpenGL/gl3.h>
 #include <pthread.h>
-extern "C" int rimgui_cocoa_prepare(void);
-extern "C" void rimgui_cocoa_restore(void);
+extern "C" int rayimgui_cocoa_prepare(void);
+extern "C" void rayimgui_cocoa_restore(void);
 #else
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -33,18 +33,18 @@ extern "C" void rimgui_cocoa_restore(void);
 #include <cstdarg>
 
 static thread_local char renderer_message[1024];
-rimgui_gl_proc rimgui_gl_get_proc(const char* name) noexcept {
+rayimgui_gl_proc rayimgui_gl_get_proc(const char* name) noexcept {
   return glfwGetProcAddress(name);
 }
 
-void rimgui_renderer_diagnostic(const char* format, ...) noexcept {
+void rayimgui_renderer_diagnostic(const char* format, ...) noexcept {
   va_list args;
   va_start(args, format);
   std::vsnprintf(renderer_message, sizeof(renderer_message), format, args);
   va_end(args);
 }
 
-namespace rimgui {
+namespace rayimgui {
 // OS callbacks only append bounded POD records. ImGui and allocations run after
 // glfwPollEvents returns. Overflow is deferred as a provider error.
 struct Input {
@@ -214,7 +214,7 @@ public:
             bool hidden) override {
 #ifdef __APPLE__
     require(pthread_main_np() != 0,
-            RIMGUI_WRONG_THREAD,
+            RAYIMGUI_WRONG_THREAD,
             "Cocoa requires R to execute on the process main thread");
     glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
     glfwInitHint(GLFW_COCOA_MENUBAR, GLFW_FALSE);
@@ -225,13 +225,13 @@ public:
     glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
 #endif
     require(glfwInit() == GLFW_TRUE,
-            RIMGUI_BACKEND_INIT,
+            RAYIMGUI_BACKEND_INIT,
             "GLFW could not initialize the native display");
     initialized = true;
 #ifdef __APPLE__
     if (!hidden) {
-      require(rimgui_cocoa_prepare(),
-              RIMGUI_BACKEND_INIT,
+      require(rayimgui_cocoa_prepare(),
+              RAYIMGUI_BACKEND_INIT,
               "Cocoa could not enable native window activation");
     }
 #endif
@@ -246,18 +246,18 @@ public:
                               title.c_str(),
                               nullptr,
                               nullptr);
-    require(window, RIMGUI_BACKEND_INIT, "GLFW could not create an OpenGL 3.2 window");
+    require(window, RAYIMGUI_BACKEND_INIT, "GLFW could not create an OpenGL 3.2 window");
     enter_context();
     // Host controls pacing; swap cannot block indefinitely on display sync.
     glfwSwapInterval(0);
     renderer =
         ImGui_ImplOpenGL3_Init(take_failure(4) ? "#version 999" : "#version 150");
     require(renderer,
-            RIMGUI_BACKEND_INIT,
+            RAYIMGUI_BACKEND_INIT,
             "Dear ImGui OpenGL3 renderer initialization failed");
     renderer_message[0] = 0;
     require(ImGui_ImplOpenGL3_CreateDeviceObjects(),
-            RIMGUI_BACKEND_INIT,
+            RAYIMGUI_BACKEND_INIT,
             renderer_message[0] ? renderer_message
                                 : "OpenGL3 device object creation failed");
     glfwSetWindowUserPointer(window, this);
@@ -270,7 +270,7 @@ public:
     glfwSetWindowFocusCallback(window, focus);
     glfwSetCursorPosCallback(window, cursor);
     glfwSetCursorEnterCallback(window, enter);
-    ImGui::GetIO().BackendPlatformName = "rimgui_glfw_queue";
+    ImGui::GetIO().BackendPlatformName = "rayimgui_glfw_queue";
     ImGui::GetIO().ConfigMacOSXBehaviors =
 #ifdef __APPLE__
         true;
@@ -289,7 +289,7 @@ public:
 #endif
     glfwPollEvents();
     require(!overflow,
-            RIMGUI_LIMIT,
+            RAYIMGUI_LIMIT,
             "Native input queue overflow; close and reopen the session");
     auto& io = ImGui::GetIO();
     for (size_t i = 0; i < count; ++i) {
@@ -366,7 +366,7 @@ public:
     glClearColor(0.06f, 0.07f, 0.09f, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    require(glGetError() == GL_NO_ERROR, RIMGUI_INTERNAL, "OpenGL presentation failed");
+    require(glGetError() == GL_NO_ERROR, RAYIMGUI_INTERNAL, "OpenGL presentation failed");
     glfwSwapBuffers(window);
   }
   void leave() noexcept override {
@@ -425,7 +425,7 @@ public:
     glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, row_length);
     glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(binding));
-    require(failure == GL_NO_ERROR, RIMGUI_INTERNAL, "OpenGL image upload failed");
+    require(failure == GL_NO_ERROR, RAYIMGUI_INTERNAL, "OpenGL image upload failed");
   }
   void destroy(Texture& t) noexcept override {
     if (t.gpu && window) {
@@ -453,7 +453,7 @@ public:
       initialized = false;
     }
 #ifdef __APPLE__
-    rimgui_cocoa_restore();
+    rayimgui_cocoa_restore();
 #endif
   }
 };

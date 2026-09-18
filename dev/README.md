@@ -30,7 +30,7 @@ Rscript --vanilla dev/tools/interrupt-test.R
 Rscript --vanilla dev/tools/cocoa-input-test.R  # macOS only
 ```
 
-`inst/include/rimgui/` contains the installed consumer interface. Required
+`inst/include/rayimgui/` contains the installed consumer interface. Required
 attribution stays in `inst/COPYRIGHTS` and `inst/licenses/`. The demo client is
 `src/editor_client.h`; the consumer fixture receives a synchronized copy.
 Standard checks remain in `tests/`, with native helpers in `src/core_tests.cpp`.

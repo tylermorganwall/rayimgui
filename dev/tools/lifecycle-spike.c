@@ -27,7 +27,7 @@ static SEXP spike(void) {
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
     GLFWwindow* window =
-        glfwCreateWindow(640, 400, "rimgui lifecycle test", NULL, NULL);
+        glfwCreateWindow(640, 400, "rayimgui lifecycle test", NULL, NULL);
     if (!window) {
       glfwTerminate();
       Rf_error("Native window creation failed");

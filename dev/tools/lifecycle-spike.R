@@ -4,7 +4,7 @@ source("configure.R")
 if (!native) {
   stop("The lifecycle spike requires --with-gui=glfw")
 }
-work <- tempfile("rimgui lifecycle ")
+work <- tempfile("rayimgui lifecycle ")
 dir.create(work)
 dir.create(file.path(work, "vendor"))
 file.copy("src/vendor/glfw", file.path(work, "vendor"), recursive = TRUE)

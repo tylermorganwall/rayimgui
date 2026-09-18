@@ -207,7 +207,7 @@
 //#define IMGUI_IMPL_OPENGL_DEBUG
 #ifdef IMGUI_IMPL_OPENGL_DEBUG
 #include <stdio.h>
-#define GL_CALL(_CALL)      do { _CALL; GLenum gl_err = glGetError(); if (gl_err != 0) rimgui_renderer_diagnostic( "GL error 0x%x returned from '%s'.\n", gl_err, #_CALL); } while (0)  // Call with error check
+#define GL_CALL(_CALL)      do { _CALL; GLenum gl_err = glGetError(); if (gl_err != 0) rayimgui_renderer_diagnostic( "GL error 0x%x returned from '%s'.\n", gl_err, #_CALL); } while (0)  // Call with error check
 #else
 #define GL_CALL(_CALL)      _CALL   // Call without error check
 #endif
@@ -279,9 +279,9 @@ bool ImGui_ImplOpenGL3_InitLoader()
 {
     // Initialize our loader
 #ifdef IMGUI_IMPL_OPENGL_LOADER_IMGL3W
-    if (glGetIntegerv == nullptr && imgl3wInit2(rimgui_gl_get_proc) != 0)
+    if (glGetIntegerv == nullptr && imgl3wInit2(rayimgui_gl_get_proc) != 0)
     {
-        rimgui_renderer_diagnostic( "Failed to initialize OpenGL loader!\n");
+        rayimgui_renderer_diagnostic( "Failed to initialize OpenGL loader!\n");
         return false;
     }
 #endif
@@ -736,13 +736,13 @@ static bool CheckShader(GLuint handle, const char* desc)
     glGetShaderiv(handle, GL_COMPILE_STATUS, &status);
     glGetShaderiv(handle, GL_INFO_LOG_LENGTH, &log_length);
     if ((GLboolean)status == GL_FALSE)
-        rimgui_renderer_diagnostic( "ERROR: ImGui_ImplOpenGL3_CreateDeviceObjects: failed to compile %s! With GLSL: %s\n", desc, bd->GlslVersionString);
+        rayimgui_renderer_diagnostic( "ERROR: ImGui_ImplOpenGL3_CreateDeviceObjects: failed to compile %s! With GLSL: %s\n", desc, bd->GlslVersionString);
     if (log_length > 1)
     {
         ImVector<char> buf;
         buf.resize((int)(log_length + 1));
         glGetShaderInfoLog(handle, log_length, nullptr, (GLchar*)buf.begin());
-        rimgui_renderer_diagnostic( "%s\n", buf.begin());
+        rayimgui_renderer_diagnostic( "%s\n", buf.begin());
     }
     return (GLboolean)status == GL_TRUE;
 }
@@ -755,13 +755,13 @@ static bool CheckProgram(GLuint handle, const char* desc)
     glGetProgramiv(handle, GL_LINK_STATUS, &status);
     glGetProgramiv(handle, GL_INFO_LOG_LENGTH, &log_length);
     if ((GLboolean)status == GL_FALSE)
-        rimgui_renderer_diagnostic( "ERROR: ImGui_ImplOpenGL3_CreateDeviceObjects: failed to link %s! With GLSL %s\n", desc, bd->GlslVersionString);
+        rayimgui_renderer_diagnostic( "ERROR: ImGui_ImplOpenGL3_CreateDeviceObjects: failed to link %s! With GLSL %s\n", desc, bd->GlslVersionString);
     if (log_length > 1)
     {
         ImVector<char> buf;
         buf.resize((int)(log_length + 1));
         glGetProgramInfoLog(handle, log_length, nullptr, (GLchar*)buf.begin());
-        rimgui_renderer_diagnostic( "%s\n", buf.begin());
+        rayimgui_renderer_diagnostic( "%s\n", buf.begin());
     }
     return (GLboolean)status == GL_TRUE;
 }
@@ -938,7 +938,7 @@ bool    ImGui_ImplOpenGL3_CreateDeviceObjects()
     glDeleteShader(vert_handle);
     glDeleteShader(frag_handle);
 
-    // rimgui: reject failed shaders after deleting both temporary shaders.
+    // rayimgui: reject failed shaders after deleting both temporary shaders.
     if (!shaders_ok)
     {
         glDeleteProgram(bd->ShaderHandle);

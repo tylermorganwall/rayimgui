@@ -7,7 +7,7 @@
 #include <limits>
 #include <cmath>
 
-namespace rimgui {
+namespace rayimgui {
 struct TestState {
   int calls = 0, mode = 0;
   uint64_t callback = 0;
@@ -23,18 +23,18 @@ struct EditorInput {
   int32_t year = 2026, fast = 0;
   ImVec2 text_at, year_at, fast_at;
   uint64_t texture = 0;
-  rimgui_input_v1 input{sizeof(input)};
+  rayimgui_input_v1 input{sizeof(input)};
 };
-static int32_t editor_input_draw(const rimgui_api_v1* a, uint64_t h, void* data,
-                                 rimgui_error_v1* error) {
+static int32_t editor_input_draw(const rayimgui_api_v1* a, uint64_t h, void* data,
+                                 rayimgui_error_v1* error) {
   auto& s = *static_cast<EditorInput*>(data);
-  rimgui_item_v1 item{sizeof(item)};
-  auto w = editor_widget(RIMGUI_WINDOW_BEGIN, 800, "Input regression");
+  rayimgui_item_v1 item{sizeof(item)};
+  auto w = editor_widget(RAYIMGUI_WINDOW_BEGIN, 800, "Input regression");
   w.width = 400;
   w.height = 400;
   w.x = 0;
   w.y = 0;
-  w.options = RIMGUI_WINDOW_POSITION | RIMGUI_WINDOW_VIEWPORT;
+  w.options = RAYIMGUI_WINDOW_POSITION | RAYIMGUI_WINDOW_VIEWPORT;
 #define DRAW_INPUT()                                                                   \
   do {                                                                                 \
     int status = a->widget(h, &w, &item, error);                                       \
@@ -46,12 +46,12 @@ static int32_t editor_input_draw(const rimgui_api_v1* a, uint64_t h, void* data,
     auto p = ImGui::GetItemRectMin();
     return ImVec2(p.x + 12, p.y + 8);
   };
-  w = editor_widget(RIMGUI_INPUT_TEXT, 801, "Text");
+  w = editor_widget(RAYIMGUI_INPUT_TEXT, 801, "Text");
   w.text = s.text;
   w.text_capacity = sizeof(s.text);
   DRAW_INPUT();
   s.text_at = position();
-  w = editor_widget(RIMGUI_INT, 802, "Year");
+  w = editor_widget(RAYIMGUI_INT, 802, "Year");
   w.integers = &s.year;
   w.count = 1;
   w.speed = 1;
@@ -59,12 +59,12 @@ static int32_t editor_input_draw(const rimgui_api_v1* a, uint64_t h, void* data,
   w.maximum = 9999;
   DRAW_INPUT();
   s.year_at = position();
-  w = editor_widget(RIMGUI_CHECKBOX, 803, "Fast preview");
+  w = editor_widget(RAYIMGUI_CHECKBOX, 803, "Fast preview");
   w.integers = &s.fast;
   w.count = 1;
   DRAW_INPUT();
   s.fast_at = position();
-  w = editor_widget(RIMGUI_IMAGE, 804, "");
+  w = editor_widget(RAYIMGUI_IMAGE, 804, "");
   w.texture = s.texture;
   w.width = 200;
   w.height = 100;
@@ -73,7 +73,7 @@ static int32_t editor_input_draw(const rimgui_api_v1* a, uint64_t h, void* data,
   if (status) {
     return status;
   }
-  w = editor_widget(RIMGUI_WINDOW_END, 0, "");
+  w = editor_widget(RAYIMGUI_WINDOW_END, 0, "");
   DRAW_INPUT();
 #undef DRAW_INPUT
   return 0;
@@ -86,18 +86,18 @@ struct ImageVisibility {
   int indices = 0, viewport_status = 0;
   bool focus = false, text_input = false, active_widget = false;
   int input_status = 0;
-  rimgui_input_v1 input{sizeof(input)};
-  rimgui_viewport_v1 viewport{sizeof(viewport)};
+  rayimgui_input_v1 input{sizeof(input)};
+  rayimgui_viewport_v1 viewport{sizeof(viewport)};
 };
-static int32_t visibility_draw(const rimgui_api_v1* a, uint64_t h, void* data,
-                               rimgui_error_v1* error) {
+static int32_t visibility_draw(const rayimgui_api_v1* a, uint64_t h, void* data,
+                               rayimgui_error_v1* error) {
   auto& state = *static_cast<ImageVisibility*>(data);
   ImGui::SetNextWindowCollapsed(state.collapsed);
-  auto w = editor_widget(RIMGUI_WINDOW_BEGIN, 701, "Image visibility");
+  auto w = editor_widget(RAYIMGUI_WINDOW_BEGIN, 701, "Image visibility");
   w.width = 300;
   w.height = 200;
-  w.options = RIMGUI_WINDOW_VIEWPORT;
-  rimgui_item_v1 item{sizeof(item)};
+  w.options = RAYIMGUI_WINDOW_VIEWPORT;
+  rayimgui_item_v1 item{sizeof(item)};
   auto status = a->widget(h, &w, &item, error);
   if (status) {
     return status;
@@ -113,7 +113,7 @@ static int32_t visibility_draw(const rimgui_api_v1* a, uint64_t h, void* data,
   int before = draw->IdxBuffer.Size;
   // Deliberately submit an image even when Begin returned hidden. The
   // provider must not bypass clipping or publish a phantom viewport.
-  w = editor_widget(RIMGUI_IMAGE, 702, "");
+  w = editor_widget(RAYIMGUI_IMAGE, 702, "");
   w.texture = state.texture;
   w.width = 128;
   w.height = 96;
@@ -123,7 +123,7 @@ static int32_t visibility_draw(const rimgui_api_v1* a, uint64_t h, void* data,
   }
   state.image_flags = item.flags;
   state.indices = draw->IdxBuffer.Size - before;
-  rimgui_viewport_v1 viewport{sizeof(viewport)};
+  rayimgui_viewport_v1 viewport{sizeof(viewport)};
   state.viewport_status = a->viewport(h, &viewport, error);
   state.viewport = viewport;
   ImGui::GetIO().WantTextInput = state.text_input;
@@ -134,26 +134,26 @@ static int32_t visibility_draw(const rimgui_api_v1* a, uint64_t h, void* data,
   if (state.active_widget) {
     ImGui::ClearActiveID();
   }
-  w = editor_widget(RIMGUI_WINDOW_END, 0, "");
+  w = editor_widget(RAYIMGUI_WINDOW_END, 0, "");
   return a->widget(h, &w, &item, error);
 }
 
-static int32_t ordered_draw(const rimgui_api_v1*, uint64_t, void* data,
-                            rimgui_error_v1*) {
+static int32_t ordered_draw(const rayimgui_api_v1*, uint64_t, void* data,
+                            rayimgui_error_v1*) {
   auto& state = *static_cast<Order*>(data);
   if (!state.live || *state.position >= 4) {
-    return RIMGUI_CALLBACK_ERROR;
+    return RAYIMGUI_CALLBACK_ERROR;
   }
   state.output[(*state.position)++] = state.value;
-  return RIMGUI_OK;
+  return RAYIMGUI_OK;
 }
 
-static int32_t test_draw(const rimgui_api_v1* a, uint64_t h, void* data,
-                         rimgui_error_v1* error) {
+static int32_t test_draw(const rayimgui_api_v1* a, uint64_t h, void* data,
+                         rayimgui_error_v1* error) {
   auto& s = *static_cast<TestState*>(data);
   ++s.calls;
   if (s.mode == 1) {
-    return RIMGUI_CALLBACK_ERROR;
+    return RAYIMGUI_CALLBACK_ERROR;
   }
   if (s.mode == 2) {
     throw std::runtime_error("deliberate consumer failure");
@@ -161,33 +161,33 @@ static int32_t test_draw(const rimgui_api_v1* a, uint64_t h, void* data,
   if (s.mode == 3) {
     IM_ASSERT(false);
   }
-  rimgui_widget_v1 w = editor_widget(RIMGUI_WINDOW_BEGIN, 700, "Test");
-  rimgui_item_v1 item{sizeof(item)};
+  rayimgui_widget_v1 w = editor_widget(RAYIMGUI_WINDOW_BEGIN, 700, "Test");
+  rayimgui_item_v1 item{sizeof(item)};
   auto status = a->widget(h, &w, &item, error);
   if (status) {
     return status;
   }
   if (s.mode == 4) {
-    return RIMGUI_OK; // Deliberate unmatched Begin.
+    return RAYIMGUI_OK; // Deliberate unmatched Begin.
   }
-  w = editor_widget(RIMGUI_TEXT, 0, "A bounded native frame");
+  w = editor_widget(RAYIMGUI_TEXT, 0, "A bounded native frame");
   status = a->widget(h, &w, &item, error);
   if (status) {
     return status;
   }
-  w = editor_widget(RIMGUI_WINDOW_END, 0, "");
+  w = editor_widget(RAYIMGUI_WINDOW_END, 0, "");
   status = a->widget(h, &w, &item, error);
   if (status) {
     return status;
   }
-  if (a->unregister_callback(h, &s.callback, error) != RIMGUI_PHASE) {
-    return RIMGUI_INTERNAL;
+  if (a->unregister_callback(h, &s.callback, error) != RAYIMGUI_PHASE) {
+    return RAYIMGUI_INTERNAL;
   }
-  rimgui_step_v1 step{sizeof(step)};
-  if (a->step(h, &step, error) != RIMGUI_PHASE) {
-    return RIMGUI_INTERNAL;
+  rayimgui_step_v1 step{sizeof(step)};
+  if (a->step(h, &step, error) != RAYIMGUI_PHASE) {
+    return RAYIMGUI_INTERNAL;
   }
-  rimgui_event_v1 event{sizeof(event), RIMGUI_COMMIT, 42, 7, 1, {3.0, 0, 0, 0}};
+  rayimgui_event_v1 event{sizeof(event), RAYIMGUI_COMMIT, 42, 7, 1, {3.0, 0, 0, 0}};
   return a->event_push(h, &event, error);
 }
 
@@ -195,11 +195,11 @@ struct ColorTest {
   float rgb_height = 0, hdr_height = 0;
   double rgb[3]{.2, .4, .6};
 };
-static int32_t color_draw(const rimgui_api_v1* a, uint64_t h, void* data,
-                          rimgui_error_v1* error) {
+static int32_t color_draw(const rayimgui_api_v1* a, uint64_t h, void* data,
+                          rayimgui_error_v1* error) {
   auto& state = *static_cast<ColorTest*>(data);
-  rimgui_item_v1 item{sizeof(item)};
-  auto w = editor_widget(RIMGUI_WINDOW_BEGIN, 900, "Color options");
+  rayimgui_item_v1 item{sizeof(item)};
+  auto w = editor_widget(RAYIMGUI_WINDOW_BEGIN, 900, "Color options");
   w.width = 400;
   w.height = 300;
   auto status = a->widget(h, &w, &item, error);
@@ -208,21 +208,21 @@ static int32_t color_draw(const rimgui_api_v1* a, uint64_t h, void* data,
   }
   for (int i = 0; i < 2; ++i) {
     const float before = ImGui::GetCursorPosY();
-    w = editor_widget(RIMGUI_COLOR, 901 + i, i ? "Emission" : "Reflectance");
+    w = editor_widget(RAYIMGUI_COLOR, 901 + i, i ? "Emission" : "Reflectance");
     w.numbers = state.rgb;
     w.count = 3;
     w.fraction = 2.5;
-    w.options = i ? 0 : RIMGUI_COLOR_RGB;
+    w.options = i ? 0 : RAYIMGUI_COLOR_RGB;
     status = a->widget(h, &w, &item, error);
     if (status) {
       return status;
     }
     if (w.fraction != 2.5) {
-      return RIMGUI_INTERNAL;
+      return RAYIMGUI_INTERNAL;
     }
     (i ? state.hdr_height : state.rgb_height) = ImGui::GetCursorPosY() - before;
   }
-  w = editor_widget(RIMGUI_WINDOW_END, 0, "");
+  w = editor_widget(RAYIMGUI_WINDOW_END, 0, "");
   return a->widget(h, &w, &item, error);
 }
 int core_tests(char* message, size_t capacity) {
@@ -230,71 +230,71 @@ int core_tests(char* message, size_t capacity) {
   uint64_t h = 0;
   const auto* a = api();
   char buffer[128]{};
-  rimgui_error_v1 e{sizeof(e), 0, buffer, sizeof(buffer)};
+  rayimgui_error_v1 e{sizeof(e), 0, buffer, sizeof(buffer)};
 #define CHECK(expr)                                                                    \
   do {                                                                                 \
     ++checks;                                                                          \
     if (!(expr)) {                                                                     \
       std::snprintf(message, capacity, "line %d: %s: %s", __LINE__, #expr, buffer);    \
-      throw Failure(RIMGUI_INTERNAL, message);                                         \
+      throw Failure(RAYIMGUI_INTERNAL, message);                                         \
     }                                                                                  \
   } while (0)
   try {
-    CHECK(a->header.abi_major == RIMGUI_ABI_MAJOR &&
-          a->header.abi_minor == RIMGUI_ABI_MINOR);
-    CHECK(rimgui_validate_api_v1(
-              a, sizeof(a->header), sizeof(*a), RIMGUI_CAP_HEADLESS) == 0);
-    rimgui_api_header_v1 short_table{sizeof(short_table), 1, 0, 0, RIMGUI_CAP_HEADLESS};
-    CHECK(rimgui_validate_api_v1(&short_table, sizeof(short_table), sizeof(*a), 0) ==
-          RIMGUI_ABI);
+    CHECK(a->header.abi_major == RAYIMGUI_ABI_MAJOR &&
+          a->header.abi_minor == RAYIMGUI_ABI_MINOR);
+    CHECK(rayimgui_validate_api_v1(
+              a, sizeof(a->header), sizeof(*a), RAYIMGUI_CAP_HEADLESS) == 0);
+    rayimgui_api_header_v1 short_table{sizeof(short_table), 1, 0, 0, RAYIMGUI_CAP_HEADLESS};
+    CHECK(rayimgui_validate_api_v1(&short_table, sizeof(short_table), sizeof(*a), 0) ==
+          RAYIMGUI_ABI);
     short_table.struct_size = sizeof(*a);
     short_table.abi_major = 2;
-    CHECK(rimgui_validate_api_v1(&short_table, sizeof(short_table), sizeof(*a), 0) ==
-          RIMGUI_ABI);
-    CHECK(rimgui_validate_api_v1(nullptr, 0, sizeof(*a), 0) == RIMGUI_ABI);
-    CHECK(rimgui_validate_api_v1(a, 4, sizeof(*a), 0) == RIMGUI_ABI);
-    rimgui_api_v1 older = *a;
+    CHECK(rayimgui_validate_api_v1(&short_table, sizeof(short_table), sizeof(*a), 0) ==
+          RAYIMGUI_ABI);
+    CHECK(rayimgui_validate_api_v1(nullptr, 0, sizeof(*a), 0) == RAYIMGUI_ABI);
+    CHECK(rayimgui_validate_api_v1(a, 4, sizeof(*a), 0) == RAYIMGUI_ABI);
+    rayimgui_api_v1 older = *a;
     older.header.abi_minor = 0;
-    older.header.struct_size = RIMGUI_MEMBER_SIZE(event_poll);
-    CHECK(rimgui_validate_api_v1(
-              &older, sizeof(older.header), RIMGUI_MEMBER_SIZE(step), 0) == 0);
-    CHECK(rimgui_validate_api_v1(&older,
+    older.header.struct_size = RAYIMGUI_MEMBER_SIZE(event_poll);
+    CHECK(rayimgui_validate_api_v1(
+              &older, sizeof(older.header), RAYIMGUI_MEMBER_SIZE(step), 0) == 0);
+    CHECK(rayimgui_validate_api_v1(&older,
                                  sizeof(older.header),
-                                 RIMGUI_MEMBER_SIZE(input),
-                                 RIMGUI_CAP_INPUT) == RIMGUI_ABI);
-    CHECK(rimgui_validate_api_v1(a, sizeof(a->header), sizeof(*a) + 8, 0) ==
-          RIMGUI_ABI);
-    rimgui_session_desc_v1 desc{
-        sizeof(desc), RIMGUI_HEADLESS, "Core test", 9, 800, 600};
+                                 RAYIMGUI_MEMBER_SIZE(input),
+                                 RAYIMGUI_CAP_INPUT) == RAYIMGUI_ABI);
+    CHECK(rayimgui_validate_api_v1(a, sizeof(a->header), sizeof(*a) + 8, 0) ==
+          RAYIMGUI_ABI);
+    rayimgui_session_desc_v1 desc{
+        sizeof(desc), RAYIMGUI_HEADLESS, "Core test", 9, 800, 600};
     desc.struct_size = 4;
-    CHECK(a->open(&desc, &h, &e) == RIMGUI_INVALID);
+    CHECK(a->open(&desc, &h, &e) == RAYIMGUI_INVALID);
     desc.struct_size = sizeof(desc);
     desc.width = 0;
-    CHECK(a->open(&desc, &h, &e) == RIMGUI_INVALID);
+    CHECK(a->open(&desc, &h, &e) == RAYIMGUI_INVALID);
     desc.width = 800;
     inject_failure(1);
-    CHECK(a->open(&desc, &h, &e) == RIMGUI_MEMORY);
+    CHECK(a->open(&desc, &h, &e) == RAYIMGUI_MEMORY);
     CHECK(h == 0);
     inject_failure(2);
-    CHECK(a->open(&desc, &h, &e) == RIMGUI_BACKEND_INIT);
+    CHECK(a->open(&desc, &h, &e) == RAYIMGUI_BACKEND_INIT);
     CHECK(h == 0);
     CHECK(a->open(&desc, &h, &e) == 0);
     uint64_t other = 0;
-    CHECK(a->open(&desc, &other, &e) == RIMGUI_BUSY);
-    rimgui_step_v1 result{sizeof(result)};
-    CHECK(a->step(UINT64_MAX, &result, &e) == RIMGUI_STALE);
-    rimgui_widget_v1 w = editor_widget(RIMGUI_TEXT, 0, "wrong phase");
-    rimgui_item_v1 item{sizeof(item)};
-    CHECK(a->widget(h, &w, &item, &e) == RIMGUI_PHASE);
+    CHECK(a->open(&desc, &other, &e) == RAYIMGUI_BUSY);
+    rayimgui_step_v1 result{sizeof(result)};
+    CHECK(a->step(UINT64_MAX, &result, &e) == RAYIMGUI_STALE);
+    rayimgui_widget_v1 w = editor_widget(RAYIMGUI_TEXT, 0, "wrong phase");
+    rayimgui_item_v1 item{sizeof(item)};
+    CHECK(a->widget(h, &w, &item, &e) == RAYIMGUI_PHASE);
     uint8_t pixels[20] = {255, 0, 0, 255, 0,   255, 0,   255, 0,   0,
                           0,   0, 0, 0,   255, 255, 255, 255, 255, 255};
-    rimgui_image_v1 image{sizeof(image),
+    rayimgui_image_v1 image{sizeof(image),
                           2,
                           2,
-                          RIMGUI_TOP_LEFT,
-                          RIMGUI_RGBA,
-                          RIMGUI_OPAQUE,
-                          RIMGUI_DISPLAY_ENCODED,
+                          RAYIMGUI_TOP_LEFT,
+                          RAYIMGUI_RGBA,
+                          RAYIMGUI_OPAQUE,
+                          RAYIMGUI_DISPLAY_ENCODED,
                           12,
                           sizeof(pixels),
                           1,
@@ -304,58 +304,58 @@ int core_tests(char* message, size_t capacity) {
     CHECK(test_texture(h, tex).pixels[0] == 255 &&
           test_texture(h, tex).pixels[10] == 255);
     image.buffer_length = 19;
-    CHECK(a->texture_update(h, tex, &image, &e) == RIMGUI_INVALID);
+    CHECK(a->texture_update(h, tex, &image, &e) == RAYIMGUI_INVALID);
     image.buffer_length = 20;
     image.row_stride = UINT64_MAX;
-    CHECK(a->texture_update(h, tex, &image, &e) == RIMGUI_INVALID);
+    CHECK(a->texture_update(h, tex, &image, &e) == RAYIMGUI_INVALID);
     image.row_stride = 12;
     image.width = UINT32_MAX;
-    CHECK(a->texture_update(h, tex, &image, &e) == RIMGUI_INVALID);
+    CHECK(a->texture_update(h, tex, &image, &e) == RAYIMGUI_INVALID);
     image.width = 2;
     image.row_stride = 7;
-    CHECK(a->texture_update(h, tex, &image, &e) == RIMGUI_INVALID);
+    CHECK(a->texture_update(h, tex, &image, &e) == RAYIMGUI_INVALID);
     image.row_stride = 12;
     image.pixels = nullptr;
-    CHECK(a->texture_update(h, tex, &image, &e) == RIMGUI_INVALID);
+    CHECK(a->texture_update(h, tex, &image, &e) == RAYIMGUI_INVALID);
     image.pixels = pixels;
     image.color_space = 99;
-    CHECK(a->texture_update(h, tex, &image, &e) == RIMGUI_INVALID);
+    CHECK(a->texture_update(h, tex, &image, &e) == RAYIMGUI_INVALID);
     image.color_space = 1;
-    image.origin = RIMGUI_BOTTOM_LEFT;
-    image.channels = RIMGUI_BGRA;
+    image.origin = RAYIMGUI_BOTTOM_LEFT;
+    image.channels = RAYIMGUI_BGRA;
     ++image.version;
     CHECK(a->texture_update(h, tex, &image, &e) == 0);
     CHECK(test_texture(h, tex).pixels[0] == 255 &&
           test_texture(h, tex).pixels[2] == 0 && test_texture(h, tex).pixels[3] == 255);
     inject_failure(1);
     ++image.version;
-    CHECK(a->texture_update(h, tex, &image, &e) == RIMGUI_MEMORY);
+    CHECK(a->texture_update(h, tex, &image, &e) == RAYIMGUI_MEMORY);
     CHECK(a->texture_update(h, tex, &image, &e) == 0);
     auto stale_tex = tex;
     CHECK(a->texture_destroy(h, &tex, &e) == 0);
     CHECK(tex == 0);
     CHECK(a->texture_destroy(h, &tex, &e) == 0);
-    CHECK(a->texture_update(h, stale_tex, &image, &e) == RIMGUI_STALE);
+    CHECK(a->texture_update(h, stale_tex, &image, &e) == RAYIMGUI_STALE);
     TestState state;
-    rimgui_callback_v1 cb{sizeof(cb), 1, test_draw, &state};
+    rayimgui_callback_v1 cb{sizeof(cb), 1, test_draw, &state};
     CHECK(a->register_callback(h, &cb, &state.callback, &e) == 0);
     CHECK(a->step(h, &result, &e) == 0);
     CHECK(state.calls == 1 && result.frame == 1);
-    rimgui_event_v1 event{sizeof(event)};
+    rayimgui_event_v1 event{sizeof(event)};
     CHECK(a->event_poll(h, &event, &e) == 0);
     CHECK(event.application_id == 42 && event.values[0] == 3.0);
-    CHECK(a->event_poll(h, &event, &e) == RIMGUI_EMPTY);
+    CHECK(a->event_poll(h, &event, &e) == RAYIMGUI_EMPTY);
     auto stale_callback = state.callback;
     CHECK(a->unregister_callback(h, &state.callback, &e) == 0);
     CHECK(state.callback == 0);
     CHECK(a->unregister_callback(h, &state.callback, &e) == 0);
-    CHECK(a->unregister_callback(h, &stale_callback, &e) == RIMGUI_STALE);
+    CHECK(a->unregister_callback(h, &stale_callback, &e) == RAYIMGUI_STALE);
     CHECK(a->step(h, &result, &e) == 0);
     CHECK(state.calls == 1);
     int position = 0, order[4] = {};
     Order first{&position, order, 1}, second{&position, order, 2};
     uint64_t one = 0, two = 0;
-    rimgui_callback_v1 order_cb{sizeof(order_cb), 1, ordered_draw, &first};
+    rayimgui_callback_v1 order_cb{sizeof(order_cb), 1, ordered_draw, &first};
     CHECK(a->register_callback(h, &order_cb, &one, &e) == 0);
     order_cb.userdata = &second;
     CHECK(a->register_callback(h, &order_cb, &two, &e) == 0);
@@ -374,30 +374,30 @@ int core_tests(char* message, size_t capacity) {
       thread_result = a->step(h, &result, nullptr);
     });
     worker.join();
-    CHECK(thread_result == RIMGUI_WRONG_THREAD);
+    CHECK(thread_result == RAYIMGUI_WRONG_THREAD);
     auto stale_session = h;
     CHECK(a->close(&h, &e) == 0);
     CHECK(h == 0);
     CHECK(a->close(&h, &e) == 0);
-    CHECK(a->step(stale_session, &result, &e) == RIMGUI_STALE);
+    CHECK(a->step(stale_session, &result, &e) == RAYIMGUI_STALE);
     for (int mode = 1; mode <= 4; ++mode) {
       CHECK(a->open(&desc, &h, &e) == 0);
       state = {};
       state.mode = mode;
       CHECK(a->register_callback(h, &cb, &state.callback, &e) == 0);
       CHECK(a->step(h, &result, &e) != 0);
-      CHECK(a->step(h, &result, &e) == RIMGUI_INTERNAL);
+      CHECK(a->step(h, &result, &e) == RAYIMGUI_INTERNAL);
       CHECK(a->close(&h, &e) == 0);
     }
     CHECK(a->open(&desc, &h, &e) == 0);
     inject_failure(3);
-    CHECK(a->step(h, &result, &e) == RIMGUI_INTERNAL);
+    CHECK(a->step(h, &result, &e) == RAYIMGUI_INTERNAL);
     CHECK(a->close(&h, &e) == 0);
     // RGB-only material controls do not add an unrelated intensity field.
     ColorTest colors;
     uint64_t color_callback = 0;
     CHECK(a->open(&desc, &h, &e) == 0);
-    rimgui_callback_v1 color_cb{sizeof(color_cb), 1, color_draw, &colors};
+    rayimgui_callback_v1 color_cb{sizeof(color_cb), 1, color_draw, &colors};
     CHECK(a->register_callback(h, &color_cb, &color_callback, &e) == 0);
     CHECK(a->step(h, &result, &e) == 0);
     CHECK(a->step(h, &result, &e) == 0);
@@ -413,7 +413,7 @@ int core_tests(char* message, size_t capacity) {
       editor_init(client.get(), a, h);
       client->orthographic = ortho;
       CHECK(editor_upload(client.get(), &e) == 0);
-      rimgui_callback_v1 client_cb{sizeof(client_cb), 1, editor_draw, client.get()};
+      rayimgui_callback_v1 client_cb{sizeof(client_cb), 1, editor_draw, client.get()};
       CHECK(a->register_callback(h, &client_cb, &client->callback, &e) == 0);
       for (int frame = 0; frame < 3; ++frame) {
         CHECK(a->step(h, &result, &e) == 0);
@@ -424,7 +424,7 @@ int core_tests(char* message, size_t capacity) {
       CHECK(a->step(h, &result, &e) == 0);
       ImGui::GetIO().AddMouseButtonEvent(0, true);
       CHECK(a->step(h, &result, &e) == 0);
-      CHECK(client->last_gizmo_flags & RIMGUI_BEGIN);
+      CHECK(client->last_gizmo_flags & RAYIMGUI_BEGIN);
       ImGui::GetIO().AddMousePosEvent(mx + 25, my);
       CHECK(a->step(h, &result, &e) == 0);
       std::snprintf(buffer,
@@ -436,11 +436,11 @@ int core_tests(char* message, size_t capacity) {
                     ImGui::GetIO().MousePos.x,
                     ImGui::GetIO().MousePos.y,
                     ImGui::IsAnyItemActive());
-      CHECK(client->last_gizmo_flags & RIMGUI_UPDATE);
+      CHECK(client->last_gizmo_flags & RAYIMGUI_UPDATE);
       CHECK(client->model[12] > 0);
       ImGui::GetIO().AddMouseButtonEvent(0, false);
       CHECK(a->step(h, &result, &e) == 0);
-      CHECK(client->last_gizmo_flags & RIMGUI_COMMIT);
+      CHECK(client->last_gizmo_flags & RAYIMGUI_COMMIT);
       editor_identity(client->model);
       ImGui::GetIO().AddMousePosEvent(mx, my);
       CHECK(a->step(h, &result, &e) == 0);
@@ -450,7 +450,7 @@ int core_tests(char* message, size_t capacity) {
       CHECK(a->step(h, &result, &e) == 0);
       ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
       CHECK(a->step(h, &result, &e) == 0);
-      CHECK(client->last_gizmo_flags & RIMGUI_CANCEL);
+      CHECK(client->last_gizmo_flags & RAYIMGUI_CANCEL);
       CHECK(client->model[12] == 0);
       ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
       ImGui::GetIO().AddMouseButtonEvent(0, false);
@@ -473,7 +473,7 @@ int core_tests(char* message, size_t capacity) {
           CHECK(a->step(h, &result, &e) == 0);
           ImGui::GetIO().AddMouseButtonEvent(0, true);
           CHECK(a->step(h, &result, &e) == 0);
-          CHECK(client->last_gizmo_flags & RIMGUI_BEGIN);
+          CHECK(client->last_gizmo_flags & RAYIMGUI_BEGIN);
           ImGui::GetIO().AddMousePosEvent(sx + 25 * dx, sy + 25 * dy);
           CHECK(a->step(h, &result, &e) == 0);
           bool finite = true;
@@ -491,7 +491,7 @@ int core_tests(char* message, size_t capacity) {
                         client->model[10],
                         client->last_gizmo_flags);
           CHECK(finite);
-          CHECK(client->last_gizmo_flags & RIMGUI_UPDATE);
+          CHECK(client->last_gizmo_flags & RAYIMGUI_UPDATE);
           for (int column = 0; column < 3; ++column) {
             float length = 0;
             for (int row = 0; row < 3; ++row) {
@@ -506,7 +506,7 @@ int core_tests(char* message, size_t capacity) {
                 client->model[14] == 0);
           ImGui::GetIO().AddMouseButtonEvent(0, false);
           CHECK(a->step(h, &result, &e) == 0);
-          CHECK(client->last_gizmo_flags & RIMGUI_COMMIT);
+          CHECK(client->last_gizmo_flags & RAYIMGUI_COMMIT);
         }
       }
       // These off-handle hits previously selected X and divided by zero.
@@ -519,7 +519,7 @@ int core_tests(char* message, size_t capacity) {
         CHECK(a->step(h, &result, &e) == 0);
         ImGui::GetIO().AddMouseButtonEvent(0, true);
         CHECK(a->step(h, &result, &e) == 0);
-        CHECK(!(client->last_gizmo_flags & RIMGUI_BEGIN));
+        CHECK(!(client->last_gizmo_flags & RAYIMGUI_BEGIN));
         ImGui::GetIO().AddMousePosEvent(px + 20, py);
         CHECK(a->step(h, &result, &e) == 0);
         CHECK(std::memcmp(original, client->model, sizeof(original)) == 0);
@@ -536,14 +536,14 @@ int core_tests(char* message, size_t capacity) {
         CHECK(a->step(h, &result, &e) == 0);
         ImGui::GetIO().AddMouseButtonEvent(0, true);
         CHECK(a->step(h, &result, &e) == 0);
-        CHECK(client->last_gizmo_flags & RIMGUI_BEGIN);
+        CHECK(client->last_gizmo_flags & RAYIMGUI_BEGIN);
         ImGui::GetIO().AddMousePosEvent(mx + 25, my);
         CHECK(a->step(h, &result, &e) == 0);
         CHECK(client->model[0] > 1);
         inject_failure(failure);
         CHECK(a->step(h, &result, &e) == 0);
-        CHECK(client->last_gizmo_flags & RIMGUI_CANCEL);
-        CHECK(!(client->last_gizmo_flags & (RIMGUI_ACTIVE | RIMGUI_COMMIT)));
+        CHECK(client->last_gizmo_flags & RAYIMGUI_CANCEL);
+        CHECK(!(client->last_gizmo_flags & (RAYIMGUI_ACTIVE | RAYIMGUI_COMMIT)));
         CHECK(std::memcmp(original, client->model, sizeof(original)) == 0);
         CHECK(a->step(h, &result, &e) == 0);
         ImGui::GetIO().AddMouseButtonEvent(0, false);
@@ -575,10 +575,10 @@ int core_tests(char* message, size_t capacity) {
       CHECK(a->step(h, &result, &e) == 0);
       ImGui::GetIO().AddMouseButtonEvent(0, true);
       CHECK(a->step(h, &result, &e) == 0);
-      CHECK(client->last_gizmo_flags & RIMGUI_BEGIN);
+      CHECK(client->last_gizmo_flags & RAYIMGUI_BEGIN);
       ImGui::GetIO().AddMousePosEvent(mx + 25, my);
       CHECK(a->step(h, &result, &e) == 0);
-      CHECK(client->last_gizmo_flags & RIMGUI_UPDATE);
+      CHECK(client->last_gizmo_flags & RAYIMGUI_UPDATE);
       float hidden_model[16];
       std::memcpy(hidden_model, client->model, sizeof(hidden_model));
       ImGui::SetWindowCollapsed("Viewport###19", true);
@@ -588,7 +588,7 @@ int core_tests(char* message, size_t capacity) {
       ImGui::GetIO().AddMousePosEvent(mx + 60, my);
       CHECK(a->step(h, &result, &e) == 0);
       CHECK(
-          !(client->last_gizmo_flags & (RIMGUI_BEGIN | RIMGUI_ACTIVE | RIMGUI_COMMIT)));
+          !(client->last_gizmo_flags & (RAYIMGUI_BEGIN | RAYIMGUI_ACTIVE | RAYIMGUI_COMMIT)));
       CHECK(std::memcmp(hidden_model, client->model, sizeof(hidden_model)) == 0);
       ImGui::GetIO().AddMouseButtonEvent(0, false);
       CHECK(a->step(h, &result, &e) == 0);
@@ -614,7 +614,7 @@ int core_tests(char* message, size_t capacity) {
     CHECK(a->open(&desc, &h, &e) == 0);
     ImageVisibility visibility;
     CHECK(a->texture_create(h, &image, &visibility.texture, &e) == 0);
-    rimgui_callback_v1 visibility_cb{
+    rayimgui_callback_v1 visibility_cb{
         sizeof(visibility_cb), 1, visibility_draw, &visibility};
     CHECK(a->register_callback(h, &visibility_cb, &tex, &e) == 0);
     for (int mode : {0, 1, 2, 0}) {
@@ -623,21 +623,21 @@ int core_tests(char* message, size_t capacity) {
       for (int frame = 0; frame < 2; ++frame) {
         CHECK(a->step(h, &result, &e) == 0);
       }
-      CHECK(bool(visibility.window_flags & RIMGUI_VISIBLE) == !visibility.collapsed);
-      CHECK(bool(visibility.image_flags & RIMGUI_VISIBLE) == (mode == 0));
+      CHECK(bool(visibility.window_flags & RAYIMGUI_VISIBLE) == !visibility.collapsed);
+      CHECK(bool(visibility.image_flags & RAYIMGUI_VISIBLE) == (mode == 0));
       CHECK((visibility.indices > 0) == (mode == 0));
-      CHECK(visibility.viewport_status == (mode == 0 ? RIMGUI_OK : RIMGUI_PHASE));
-      CHECK(visibility.input_status == (mode == 0 ? RIMGUI_OK : RIMGUI_PHASE));
+      CHECK(visibility.viewport_status == (mode == 0 ? RAYIMGUI_OK : RAYIMGUI_PHASE));
+      CHECK(visibility.input_status == (mode == 0 ? RAYIMGUI_OK : RAYIMGUI_PHASE));
     }
     visibility.focus = true;
     CHECK(a->step(h, &result, &e) == 0);
     ImGui::GetIO().AddKeyEvent(ImGuiKey_W, true);
     CHECK(a->step(h, &result, &e) == 0);
     CHECK(visibility.input.keyboard_available);
-    CHECK(visibility.input.keys_down & RIMGUI_KEY_BIT(RIMGUI_KEY_W));
-    CHECK(visibility.input.keys_pressed & RIMGUI_KEY_BIT(RIMGUI_KEY_W));
+    CHECK(visibility.input.keys_down & RAYIMGUI_KEY_BIT(RAYIMGUI_KEY_W));
+    CHECK(visibility.input.keys_pressed & RAYIMGUI_KEY_BIT(RAYIMGUI_KEY_W));
     CHECK(a->step(h, &result, &e) == 0);
-    CHECK(!(visibility.input.keys_pressed & RIMGUI_KEY_BIT(RIMGUI_KEY_W)));
+    CHECK(!(visibility.input.keys_pressed & RAYIMGUI_KEY_BIT(RAYIMGUI_KEY_W)));
     visibility.text_input = true;
     CHECK(a->step(h, &result, &e) == 0);
     CHECK(!visibility.input.keyboard_available && !visibility.input.keys_down);
@@ -659,16 +659,16 @@ int core_tests(char* message, size_t capacity) {
     ImGui::GetIO().AddMouseButtonEvent(1, true);
     CHECK(a->step(h, &result, &e) == 0);
     CHECK(visibility.input.mouse_available &&
-          (visibility.input.mouse_clicked & RIMGUI_MOUSE_RIGHT));
+          (visibility.input.mouse_clicked & RAYIMGUI_MOUSE_RIGHT));
     ImGui::GetIO().AddMouseButtonEvent(1, false);
     CHECK(a->step(h, &result, &e) == 0);
-    CHECK(visibility.input.mouse_released & RIMGUI_MOUSE_RIGHT);
-    CHECK(a->input(h, &visibility.input, &e) == RIMGUI_PHASE);
+    CHECK(visibility.input.mouse_released & RAYIMGUI_MOUSE_RIGHT);
+    CHECK(a->input(h, &visibility.input, &e) == RAYIMGUI_PHASE);
     CHECK(a->close(&h, &e) == 0);
     CHECK(a->open(&desc, &h, &e) == 0);
     EditorInput editor;
     CHECK(a->texture_create(h, &image, &editor.texture, &e) == 0);
-    rimgui_callback_v1 editor_cb{sizeof(editor_cb), 1, editor_input_draw, &editor};
+    rayimgui_callback_v1 editor_cb{sizeof(editor_cb), 1, editor_input_draw, &editor};
     tex = 0;
     CHECK(a->register_callback(h, &editor_cb, &tex, &e) == 0);
     for (int frame = 0; frame < 3; ++frame) {
@@ -715,7 +715,7 @@ int core_tests(char* message, size_t capacity) {
     ImGui::GetIO().AddKeyEvent(ImGuiKey_F, true);
     CHECK(a->step(h, &result, &e) == 0);
     CHECK(editor.input.keyboard_available &&
-          (editor.input.keys_pressed & RIMGUI_KEY_BIT(RIMGUI_KEY_F)));
+          (editor.input.keys_pressed & RAYIMGUI_KEY_BIT(RAYIMGUI_KEY_F)));
     CHECK(std::strcmp(editor.text, "af") == 0);
     CHECK(a->close(&h, &e) == 0);
     return checks;

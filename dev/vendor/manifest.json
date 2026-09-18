@@ -40,7 +40,7 @@
       "imgui-imgui_impl_glfw.cpp.patch"
     ],
     "patched_files": {
-      "backends/imgui_impl_opengl3.cpp": "5541e07297f210bfd601b82e35fdaa520cc087383fa81b999c610048dad6ca2b",
+      "backends/imgui_impl_opengl3.cpp": "82a74e1c77ed2438ece31f767e46f1c1217978e81fc7d134f7d820d22b1ec9b6",
       "imgui.h": "53e3277d6888886d3f5575498e4514f495f25d0873a8e8ef34304cf9408ef693",
       "imgui_internal.h": "ccb1e068ef33ab22a6aefede491bc78a5a33eb8ea99e06cf417850d5ead97def",
       "imgui.cpp": "1048f67ea256b37ff958dcf58d63f3d8779a484221dd245cb0c029a3b651dec9",
@@ -68,7 +68,7 @@
       "imguizmo-ImGuizmo.cpp.patch"
     ],
     "patched_files": {
-      "ImGuizmo.cpp": "8f952b2b8fcdcf695cfedb963619e7772e3a181518019b055e3e63c1fdf13f8a"
+      "ImGuizmo.cpp": "2ddc84d65e893958c92552b076d7cbaa8d5af867e36b04671d0afc1e34ba24e6"
     }
   },
   {
@@ -148,8 +148,8 @@
       "glfw-cocoa_window.m.patch"
     ],
     "patched_files": {
-      "src/cocoa_init.m": "20618a08f051cbc8b4c114bb8e1495f871332ee2a03eecca3f1de4c614faf7cf",
-      "src/cocoa_window.m": "f98e28a6b7f5e9a2184eb911b48847e1e100fc440a20d873f8c69ecbf4b38685"
+      "src/cocoa_init.m": "569c3ba42454e916395ef37c8c6f2810566bcc2f87c9523bc8cee2362981ac78",
+      "src/cocoa_window.m": "e6568c119e9dcd03f6e16af5306d2e769e46df04f2b821a93e524a4ea47db9c5"
     }
   }
 ]

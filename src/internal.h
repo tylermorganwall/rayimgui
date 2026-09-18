@@ -1,6 +1,6 @@
-#ifndef RIMGUI_INTERNAL_H
-#define RIMGUI_INTERNAL_H
-#include "rimgui/rimgui_api.h"
+#ifndef RAYIMGUI_INTERNAL_H
+#define RAYIMGUI_INTERNAL_H
+#include "rayimgui/rayimgui_api.h"
 #include "build_config.h"
 #include "imgui.h"
 #include <chrono>
@@ -12,7 +12,7 @@
 #include <thread>
 #include <stdexcept>
 
-namespace rimgui {
+namespace rayimgui {
 struct Failure : std::exception {
   int32_t code;
   const char* message;
@@ -50,13 +50,13 @@ struct Backend {
   virtual void shutdown() noexcept = 0;
 };
 std::unique_ptr<Backend> none_backend();
-#if RIMGUI_NATIVE
+#if RAYIMGUI_NATIVE
 std::unique_ptr<Backend> glfw_backend();
 #endif
 // The descriptor is copied, but its userdata remains owned by the consumer.
 struct Callback {
   uint64_t id;
-  rimgui_callback_v1 desc;
+  rayimgui_callback_v1 desc;
 };
 struct Scope {
   uint32_t kind;
@@ -72,8 +72,8 @@ struct Session {
   std::vector<Callback> callbacks;
   std::vector<Scope> scopes;
   std::map<uint64_t, Texture> textures;
-  std::deque<rimgui_event_v1> events;
-  rimgui_viewport_v1 viewport{};
+  std::deque<rayimgui_event_v1> events;
+  rayimgui_viewport_v1 viewport{};
   ImGuiID viewport_window = 0;
   bool has_viewport = false, gizmo_active = false, gizmo_drawn = false;
   uint64_t gizmo_id = 0;
@@ -83,8 +83,8 @@ struct Session {
 };
 void initialize();
 void teardown() noexcept;
-const rimgui_api_v1* api();
-int32_t error(rimgui_error_v1*, int32_t, const char*) noexcept;
+const rayimgui_api_v1* api();
+int32_t error(rayimgui_error_v1*, int32_t, const char*) noexcept;
 // Private developer fault injection, deliberately absent from the public ABI.
 void inject_failure(int32_t point);
 bool take_failure(int32_t point);
@@ -94,7 +94,7 @@ const Texture& test_texture(uint64_t session, uint64_t texture);
 struct Demo;
 Demo* demo_create();
 void demo_destroy(Demo*) noexcept;
-int32_t demo_prepare(Demo*, rimgui_session_handle, rimgui_error_v1*);
-int32_t demo_update(Demo*, rimgui_error_v1*);
+int32_t demo_prepare(Demo*, rayimgui_session_handle, rayimgui_error_v1*);
+int32_t demo_update(Demo*, rayimgui_error_v1*);
 }
 #endif

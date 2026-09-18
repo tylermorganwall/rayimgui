@@ -21,11 +21,11 @@ with_work(function(work) {
     "core_tests.cpp",
     "internal.h",
     "editor_client.h",
-    "rimgui_config.h"
+    "rayimgui_config.h"
   )
   stopifnot(all(file.copy(file.path("src", files), file.path(work, "src"))))
   writeLines(
-    c('#define RIMGUI_NATIVE 0', '#define RIMGUI_BACKEND "none"'),
+    c('#define RAYIMGUI_NATIVE 0', '#define RAYIMGUI_BACKEND "none"'),
     file.path(work, "src/build_config.h")
   )
   writeLines(
@@ -33,9 +33,9 @@ with_work(function(work) {
       '#include "internal.h"',
       '#include <cstdio>',
       'int main() {',
-      '  rimgui::initialize(); char message[512] = {};',
-      '  int checks = rimgui::core_tests(message, sizeof(message));',
-      '  rimgui::teardown();',
+      '  rayimgui::initialize(); char message[512] = {};',
+      '  int checks = rayimgui::core_tests(message, sizeof(message));',
+      '  rayimgui::teardown();',
       '  if (checks < 0) { std::fprintf(stderr, "%s\\n", message); return 1; }',
       '  std::printf("PASS: %d core checks under ASan/UBSan\\n", checks); return 0;',
       '}'
@@ -64,7 +64,7 @@ with_work(function(work) {
       paste0("FLAGS = ", flags),
       "all:",
       paste(
-        "\t$(CXX) $(FLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer -I. -I../inst/include -Ivendor/imgui -Ivendor/imguizmo -DIMGUI_USER_CONFIG='\"rimgui_config.h\"'",
+        "\t$(CXX) $(FLAGS) -fsanitize=address,undefined -fno-omit-frame-pointer -I. -I../inst/include -Ivendor/imgui -Ivendor/imguizmo -DIMGUI_USER_CONFIG='\"rayimgui_config.h\"'",
         paste(sources, collapse = " "),
         "-o test-core"
       )

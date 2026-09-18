@@ -12,14 +12,14 @@ acquire_api <- function(major = 1L) {
   if (length(major) != 1L || is.na(major) || major != 1) {
     stop(structure(
       list(
-        message = "Unsupported rimgui ABI major (available: 1)",
+        message = "Unsupported rayimgui ABI major (available: 1)",
         call = NULL,
         reason = "abi_incompatible"
       ),
-      class = c("rimgui_unavailable", "error", "condition")
+      class = c("rayimgui_unavailable", "error", "condition")
     ))
   }
-  result <- .Call(C_rimgui_acquire, as.integer(major))
+  result <- .Call(C_rayimgui_acquire, as.integer(major))
   provider_state$handles[[length(provider_state$handles) + 1L]] <- result
   result
 }
@@ -31,7 +31,7 @@ acquire_api <- function(major = 1L) {
 #' @return Invisibly `NULL`.
 #' @export
 release_api <- function(handle) {
-  .Call(C_rimgui_release, handle)
+  .Call(C_rayimgui_release, handle)
   invisible(NULL)
 }
 
@@ -43,7 +43,7 @@ release_api <- function(handle) {
 #' @return A list of build flags, runtime usability, and a probe diagnostic.
 #' @export
 #' @examples
-#' rimgui::capabilities()
+#' rayimgui::capabilities()
 capabilities <- function(probe = FALSE) {
   stopifnot(is.logical(probe), length(probe) == 1L, !is.na(probe))
   info <- build_info()
@@ -51,7 +51,7 @@ capabilities <- function(probe = FALSE) {
   info$runtime_known <- !info$native
   info$reason <- if (info$native) "not_probed" else "backend_not_built"
   if (probe) {
-    result <- .Call(C_rimgui_probe)
+    result <- .Call(C_rayimgui_probe)
     info$runtime_usable <- result[[1L]] == 0L
     info$runtime_known <- TRUE
     info$status <- result[[1L]]
@@ -66,7 +66,7 @@ capabilities <- function(probe = FALSE) {
 #' @examples
 #' build_info()
 build_info <- function() {
-  .Call(C_rimgui_info)
+  .Call(C_rayimgui_info)
 }
 
 #' Open the native editor demonstration
@@ -95,5 +95,5 @@ demo_editor <- function(frames = 36000L, headless = FALSE, hidden = FALSE) {
     length(hidden) == 1L,
     !is.na(hidden)
   )
-  invisible(.Call(C_rimgui_demo, headless, as.integer(frames), hidden))
+  invisible(.Call(C_rayimgui_demo, headless, as.integer(frames), hidden))
 }

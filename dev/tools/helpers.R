@@ -1,7 +1,7 @@
 # Shared development utilities. Run scripts from the repository root.
 root <- normalizePath(".", mustWork = TRUE)
 if (!file.exists(file.path(root, "DESCRIPTION")) || !dir.exists("dev/vendor")) {
-  stop("Run this script from the rimgui repository root")
+  stop("Run this script from the rayimgui repository root")
 }
 need <- function(package) {
   if (!requireNamespace(package, quietly = TRUE)) {
@@ -36,7 +36,7 @@ run <- function(command, args = character(), echo = TRUE, env = NULL, ...) {
   invisible(processx::run(command, args, echo = echo, env = env, ...))
 }
 with_work <- function(code) {
-  work <- tempfile("rimgui development ")
+  work <- tempfile("rayimgui development ")
   dir.create(work)
   on.exit(unlink(work, recursive = TRUE), add = TRUE)
   code(work)

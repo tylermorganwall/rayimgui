@@ -1,4 +1,4 @@
-Package: rimguiconsumer
+Package: rayimguiconsumer
 Type: Package
 Title: Optional Native Editor Consumer Fixture
 Version: 0.0.1
@@ -7,6 +7,6 @@ Authors@R: person("Tyler", "Morgan-Wall", email = "tylermw@gmail.com",
 Description: Developer fixture for the optional C and C++ runtime-provider
     integration. Compiles without an installed provider or GUI libraries.
 License: MIT + file LICENSE
-Suggests: rimgui
+Suggests: rayimgui
 NeedsCompilation: yes
 Encoding: UTF-8

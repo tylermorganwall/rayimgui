@@ -18,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       MAKEFLAGS: -j2
-      RIMGUI_GUI: none
+      RAYIMGUI_GUI: none
       _R_CHECK_FORCE_SUGGESTS_: "false"
       R_KEEP_PKG_SOURCE: yes
     steps:
@@ -53,19 +53,19 @@ jobs:
         shell: bash
         run: |
           R CMD build .
-          R CMD check --as-cran rimgui_0.0.6.tar.gz
+          R CMD check --as-cran rayimgui_0.0.6.tar.gz
       - name: Native backend compilation and headless core
         shell: bash
         env:
-          RIMGUI_GUI: glfw
+          RAYIMGUI_GUI: glfw
         run: |
           mkdir -p native-library
-          R CMD INSTALL --preclean --library=native-library rimgui_0.0.6.tar.gz
+          R CMD INSTALL --preclean --library=native-library rayimgui_0.0.6.tar.gz
           R_LIBS=native-library Rscript --vanilla tests/core.R
       - name: Native build without a display is classified as unavailable
         if: runner.os == 'Linux'
         shell: bash
-        run: env -u DISPLAY R_LIBS=native-library Rscript --vanilla -e 'stopifnot(rimgui::build_info()$native, rimgui::capabilities(TRUE)$status == 4L)'
+        run: env -u DISPLAY R_LIBS=native-library Rscript --vanilla -e 'stopifnot(rayimgui::build_info()$native, rayimgui::capabilities(TRUE)$status == 4L)'
       - name: Linux virtual-display native lifecycle (not other host frontends)
         if: runner.os == 'Linux'
         shell: bash
@@ -81,5 +81,5 @@ jobs:
           name: checks-${{ matrix.os }}-${{ matrix.r }}-${{ matrix.compiler }}
           path: |
             *.Rcheck
-            rimgui_*.tar.gz
+            rayimgui_*.tar.gz
   # Actual RStudio/R.app/Rgui and mixed-DPI acceptance is manual; see checklist.

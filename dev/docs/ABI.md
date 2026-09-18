@@ -1,4 +1,4 @@
-# rimgui native protocol (development 1.2)
+# rayimgui native protocol (development 1.2)
 
 This ABI remains **unfrozen**. Version 0.0.4 is an implementation and integration
 test release. Release 1.0 requires the outstanding platform and frontend gates
@@ -6,7 +6,7 @@ in TEST-REPORT.md. Neither the ImGui C++ ABI nor the private backend is public.
 
 ## RGB material colors (ABI 1.2)
 
-`RIMGUI_COLOR_RGB` on a `RIMGUI_COLOR` widget displays bounded RGB editing
+`RAYIMGUI_COLOR_RGB` on a `RAYIMGUI_COLOR` widget displays bounded RGB editing
 without the separate intensity drag control. `fraction` is still validated
 and remains unchanged. Check `header.abi_minor >= 2` before using this option.
 The function table and existing widget behavior are unchanged.
@@ -14,18 +14,18 @@ The function table and existing widget behavior are unchanged.
 ## Viewport input (ABI 1.1)
 
 The `input` function is appended after `event_poll`; all ABI 1.0 fields and
-signatures are unchanged. Check `RIMGUI_CAP_INPUT`, the table size through
-`RIMGUI_MEMBER_SIZE(input)`, and the function pointer before calling it.
+signatures are unchanged. Check `RAYIMGUI_CAP_INPUT`, the table size through
+`RAYIMGUI_MEMBER_SIZE(input)`, and the function pointer before calling it.
 Older clients can continue using the original table prefix.
 
 Call `input(session, &state, &error)` from the native draw callback, after a
 visible image and its optional gizmo, in that image's window. Initialize
-`state.struct_size`. The function fills caller-owned `rimgui_input_v1` storage,
+`state.struct_size`. The function fills caller-owned `rayimgui_input_v1` storage,
 borrows nothing after return, and never calls R. Calls in another phase/window,
-or without a visible image, return `RIMGUI_PHASE`; malformed outputs return
-`RIMGUI_INVALID`. Normal session/thread/error rules apply.
+or without a visible image, return `RAYIMGUI_PHASE`; malformed outputs return
+`RAYIMGUI_INVALID`. Normal session/thread/error rules apply.
 
-Keys are stable provider enums represented by `RIMGUI_KEY_BIT(key)` masks.
+Keys are stable provider enums represented by `RAYIMGUI_KEY_BIT(key)` masks.
 `keys_down` reports held keys; `keys_pressed` reports the initial press;
 `keys_repeated` includes the initial press and keyboard repeat. Shift, Control,
 Alt and Super have separate modifier bits. Mouse masks use LEFT/RIGHT/MIDDLE;
@@ -33,7 +33,7 @@ image-relative positions and bounds come from `viewport()`.
 
 Keyboard masks are zero unless the image's window has focus and no text editor,
 active widget, popup or gizmo owns input. Mouse masks are zero outside the image
-or while another widget/gizmo owns input. Use `RIMGUI_WINDOW_VIEWPORT` on an
+or while another widget/gizmo owns input. Use `RAYIMGUI_WINDOW_VIEWPORT` on an
 image-only window to let the host handle navigation keys such as Tab/arrows.
 This disables ImGui navigation for that window, not for the control panels.
 Consumers should discard queued movement when the viewport becomes hidden or
@@ -41,7 +41,7 @@ loses input ownership, and apply renderer mutations only at safe checkpoints.
 
 ## Optional dependency profile
 
-Use `Suggests: rimgui`, copy `include/rimgui/rimgui_api.h`, `rimgui_r.h`, and
+Use `Suggests: rayimgui`, copy `include/rayimgui/rayimgui_api.h`, `rayimgui_r.h`, and
 `LICENSE.protocol`, and retain their attribution. The `consumer` directory is a
 complete R package with independently compiled C and C++ clients. It has no
 `Imports`, `LinkingTo`, provider symbols or GUI linker flags. The maintainer
@@ -50,7 +50,7 @@ Installation never searches for provider headers or downloads anything.
 
 The R wrapper resolves availability once, calls `acquire_api(1L)`, roots the
 result through `.Call`, and releases it after native cleanup. Native code calls
-`rimgui_api_from_R_v1()` before reading any function pointers. That helper checks
+`rayimgui_api_from_R_v1()` before reading any function pointers. That helper checks
 SEXP type, tag, class, non-NULL address, major version, minimum table size and
 capabilities. A restored/serialized or released pointer fails validation. A
 hostile native extension that forges a tagged pointer to unreadable memory is
@@ -58,29 +58,29 @@ outside the contract; no ordinary C pointer validation can make that safe.
 
 ## Separate hard dependency profile
 
-Use `Imports: rimgui`, `importFrom(rimgui, acquire_api)` in NAMESPACE, and
-`LinkingTo: rimgui` for installed headers. After the namespace has loaded, obtain
+Use `Imports: rayimgui`, `importFrom(rayimgui, acquire_api)` in NAMESPACE, and
+`LinkingTo: rayimgui` for installed headers. After the namespace has loaded, obtain
 the getter once at a safe R boundary:
 
 ```c
 #include <R_ext/Rdynload.h>
-#include <rimgui/rimgui_api.h>
-rimgui_get_api_v1_fn getter =
-    (rimgui_get_api_v1_fn) R_GetCCallable("rimgui", "rimgui_get_api_v1");
-const rimgui_api_v1 *api = getter(1);
+#include <rayimgui/rayimgui_api.h>
+rayimgui_get_api_v1_fn getter =
+    (rayimgui_get_api_v1_fn) R_GetCCallable("rayimgui", "rayimgui_get_api_v1");
+const rayimgui_api_v1 *api = getter(1);
 ```
 
 Validate the result before use. The getter returns NULL for other majors. No OS
-link to rimgui is required. `R_GetCCallable()` throws on absence, does not load
+link to rayimgui is required. `R_GetCCallable()` throws on absence, does not load
 the namespace, and is not an optional-availability test. Do not call it from
 consumer DLL initialization or per frame. There is no static-library consumer
 distribution profile.
 
 ## Negotiation and compatibility
 
-`rimgui_api_header_v1` is the fixed prefix: size, major, minor, reserved (zero),
+`rayimgui_api_header_v1` is the fixed prefix: size, major, minor, reserved (zero),
 then a 64-bit capability mask. Read only the prefix first, then require at least
-`RIMGUI_MEMBER_SIZE(last_needed_member)`. An advertised size is a trusted native
+`RAYIMGUI_MEMBER_SIZE(last_needed_member)`. An advertised size is a trusted native
 provider's promise of readable storage. All functions currently in v1 are
 non-NULL. Widget, image, gizmo and event services require their respective
 capabilities. Native capability means compiled support, not runtime usability.
@@ -110,7 +110,7 @@ arrays contain the stated count. Finite values are required. All pointers are
 borrowed for the call; callback userdata remains borrowed until unregistration
 or close. Provider allocations never need to be freed by the consumer.
 
-Return codes are `rimgui_status`. Optional caller-owned errors are written only
+Return codes are `rayimgui_status`. Optional caller-owned errors are written only
 when `struct_size` is sufficient. Capacity includes the terminating NUL;
 messages may truncate. A NULL error buffer is allowed. Never call R error or
 allocation APIs, Rcpp, R closures, or throw across a callback. C++ callbacks
