@@ -53,14 +53,14 @@ jobs:
         shell: bash
         run: |
           R CMD build .
-          R CMD check --as-cran rayimgui_0.0.6.tar.gz
+          R CMD check --as-cran rayimgui_0.0.9.tar.gz
       - name: Native backend compilation and headless core
         shell: bash
         env:
           RAYIMGUI_GUI: glfw
         run: |
           mkdir -p native-library
-          R CMD INSTALL --preclean --library=native-library rayimgui_0.0.6.tar.gz
+          R CMD INSTALL --preclean --library=native-library rayimgui_0.0.9.tar.gz
           R_LIBS=native-library Rscript --vanilla tests/core.R
       - name: Native build without a display is classified as unavailable
         if: runner.os == 'Linux'

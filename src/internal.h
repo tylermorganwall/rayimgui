@@ -75,6 +75,8 @@ struct Session {
   std::deque<rayimgui_event_v1> events;
   rayimgui_viewport_v1 viewport{};
   ImGuiID viewport_window = 0;
+  ImGuiID dockspace = 0, dock_slots[4]{};
+  bool dock_layout_ready = false;
   bool has_viewport = false, gizmo_active = false, gizmo_drawn = false;
   uint64_t gizmo_id = 0;
   // Keep a value snapshot for cancellation, never a borrowed model pointer.

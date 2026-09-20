@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 #define RAYIMGUI_ABI_MAJOR 1u
-#define RAYIMGUI_ABI_MINOR 2u
+#define RAYIMGUI_ABI_MINOR 5u
 #define RAYIMGUI_CAP_HEADLESS UINT64_C(1)
 #define RAYIMGUI_CAP_NATIVE UINT64_C(2)
 #define RAYIMGUI_CAP_DOCKING UINT64_C(4)
@@ -81,14 +81,31 @@ enum rayimgui_widget_kind {
   RAYIMGUI_DISABLED_END = 25,
   RAYIMGUI_PROGRESS = 26,
   RAYIMGUI_IMAGE = 27,
-  RAYIMGUI_TOOLTIP = 28
+  RAYIMGUI_TOOLTIP = 28,
+  /* Draw an RGBA texture over the current image viewport without adding an
+   * input item or changing layout. fraction is opacity in [0,1]. ABI >= 1.4. */
+  RAYIMGUI_IMAGE_OVERLAY = 29,
+  /* ABI 1.5: one angle in degrees, draggable arc and embedded numeric input. */
+  RAYIMGUI_ANGLE = 30
 };
 enum rayimgui_widget_options {
   RAYIMGUI_WINDOW_MENU_BAR = 1,
   RAYIMGUI_WINDOW_POSITION = 2,
   RAYIMGUI_WINDOW_VIEWPORT = 4, /* Route navigation keys to the image consumer. */
   RAYIMGUI_COLOR_RGB =
-      8 /* ABI 1.2: COLOR edits bounded RGB without an intensity field. */
+      8, /* ABI 1.2: COLOR edits bounded RGB without an intensity field. */
+  /* ABI 1.3: initial docking slots in a resizable three-column workspace.
+   * Use one slot per window. Users may subsequently move or resize the panels. */
+  RAYIMGUI_DOCK_LEFT = 16,
+  RAYIMGUI_DOCK_CENTER = 32,
+  RAYIMGUI_DOCK_RIGHT_TOP = 64,
+  RAYIMGUI_DOCK_RIGHT_BOTTOM = 128,
+  /* TREE_BEGIN returns CHANGED for selection clicks, independently of VISIBLE. */
+  RAYIMGUI_TREE_SELECTED = 256,
+  RAYIMGUI_TREE_LEAF = 512,
+  RAYIMGUI_TREE_DEFAULT_OPEN = 1024,
+  /* ANGLE uses a 0..90 quarter arc instead of a clockwise 0..360 circle. */
+  RAYIMGUI_ANGLE_QUARTER = 2048
 };
 enum rayimgui_key {
   RAYIMGUI_KEY_A,
@@ -155,7 +172,11 @@ enum rayimgui_mouse_button {
   RAYIMGUI_MOUSE_RIGHT = 2,
   RAYIMGUI_MOUSE_MIDDLE = 4
 };
-enum rayimgui_operation { RAYIMGUI_TRANSLATE = 1, RAYIMGUI_ROTATE = 2, RAYIMGUI_SCALE = 3 };
+enum rayimgui_operation {
+  RAYIMGUI_TRANSLATE = 1,
+  RAYIMGUI_ROTATE = 2,
+  RAYIMGUI_SCALE = 3
+};
 enum rayimgui_mode { RAYIMGUI_LOCAL = 1, RAYIMGUI_WORLD = 2 };
 enum rayimgui_projection { RAYIMGUI_PERSPECTIVE = 1, RAYIMGUI_ORTHOGRAPHIC = 2 };
 enum rayimgui_origin { RAYIMGUI_TOP_LEFT = 1, RAYIMGUI_BOTTOM_LEFT = 2 };
@@ -270,8 +291,9 @@ typedef struct rayimgui_event_v1 {
 } rayimgui_event_v1;
 
 struct rayimgui_api_v1;
-typedef int32_t (*rayimgui_draw_ui_v1)(const struct rayimgui_api_v1*, rayimgui_session_handle,
-                                     void*, rayimgui_error_v1*);
+typedef int32_t (*rayimgui_draw_ui_v1)(const struct rayimgui_api_v1*,
+                                       rayimgui_session_handle, void*,
+                                       rayimgui_error_v1*);
 typedef struct rayimgui_callback_v1 {
   uint32_t struct_size;
   uint32_t abi_major;
@@ -311,24 +333,26 @@ typedef struct rayimgui_api_v1 {
                     rayimgui_error_v1*);
   int32_t (*gizmo)(rayimgui_session_handle, const rayimgui_gizmo_v1*, rayimgui_item_v1*,
                    rayimgui_error_v1*);
-  int32_t (*viewport)(rayimgui_session_handle, rayimgui_viewport_v1*, rayimgui_error_v1*);
+  int32_t (*viewport)(rayimgui_session_handle, rayimgui_viewport_v1*,
+                      rayimgui_error_v1*);
   int32_t (*event_push)(rayimgui_session_handle, const rayimgui_event_v1*,
                         rayimgui_error_v1*);
-  int32_t (*event_poll)(rayimgui_session_handle, rayimgui_event_v1*, rayimgui_error_v1*);
+  int32_t (*event_poll)(rayimgui_session_handle, rayimgui_event_v1*,
+                        rayimgui_error_v1*);
   int32_t (*input)(rayimgui_session_handle, rayimgui_input_v1*, rayimgui_error_v1*);
 } rayimgui_api_v1;
 
 typedef const rayimgui_api_v1* (*rayimgui_get_api_v1_fn)(uint32_t major);
-#define RAYIMGUI_MEMBER_SIZE(member)                                                     \
+#define RAYIMGUI_MEMBER_SIZE(member)                                                   \
   (offsetof(rayimgui_api_v1, member) + sizeof(((rayimgui_api_v1*)0)->member))
 
 /* The caller guarantees that candidate points to readable prefix_bytes bytes.
  * A native forged pointer is outside the contract. No functions are called.
  */
 static inline int32_t rayimgui_validate_api_v1(const void* candidate,
-                                             uint32_t prefix_bytes,
-                                             uint32_t required_size,
-                                             uint64_t capabilities) {
+                                               uint32_t prefix_bytes,
+                                               uint32_t required_size,
+                                               uint64_t capabilities) {
   const rayimgui_api_header_v1* header;
   if (!candidate || prefix_bytes < sizeof(rayimgui_api_header_v1)) {
     return RAYIMGUI_ABI;

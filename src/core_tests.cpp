@@ -79,11 +79,81 @@ static int32_t editor_input_draw(const rayimgui_api_v1* a, uint64_t h, void* dat
   return 0;
 }
 
+struct AngleTest {
+  double elevation = 45, azimuth = 90;
+  uint32_t elevation_flags = 0, azimuth_flags = 0;
+  ImVec2 quarter_center, circle_center, number_center;
+  float quarter_radius = 0, circle_radius = 0;
+  bool disabled = false, clipped = false;
+};
+static int32_t angle_draw(const rayimgui_api_v1* api, uint64_t session, void* data,
+                          rayimgui_error_v1* error) {
+  auto& state = *static_cast<AngleTest*>(data);
+  auto w = editor_widget(RAYIMGUI_WINDOW_BEGIN, 850, "Angle controls");
+  w.width = 420;
+  w.height = 300;
+  w.x = w.y = 0;
+  w.options = RAYIMGUI_WINDOW_POSITION;
+  rayimgui_item_v1 item{sizeof(item)};
+  auto status = api->widget(session, &w, &item, error);
+  if (status) {
+    return status;
+  }
+  ImGui::BeginDisabled(state.disabled);
+  if (state.clipped) {
+    ImGui::SetCursorPosY(5000);
+  }
+  auto origin = ImGui::GetCursorScreenPos();
+  origin.y += ImGui::GetFrameHeightWithSpacing();
+  const float margin = 1.6f * ImGui::GetFontSize();
+  state.quarter_radius = 180 - 2 * margin;
+  state.quarter_center =
+      ImVec2(origin.x + margin, origin.y + margin + state.quarter_radius);
+  state.number_center = ImVec2(state.quarter_center.x + .42f * state.quarter_radius,
+                               state.quarter_center.y - .38f * state.quarter_radius);
+  w = editor_widget(RAYIMGUI_ANGLE, 851, "Elevation (degrees)");
+  w.options = RAYIMGUI_ANGLE_QUARTER;
+  w.numbers = &state.elevation;
+  w.count = 1;
+  w.minimum = -90;
+  w.maximum = 90;
+  w.width = w.height = 180;
+  status = api->widget(session, &w, &item, error);
+  state.elevation_flags = item.flags;
+  if (status) {
+    ImGui::EndDisabled();
+    return status;
+  }
+  ImGui::SameLine();
+  origin = ImGui::GetCursorScreenPos();
+  origin.y += ImGui::GetFrameHeightWithSpacing();
+  state.circle_center = ImVec2(origin.x + 90, origin.y + 90);
+  state.circle_radius = 90 - margin;
+  w.id = 852;
+  w.label = "Azimuth (degrees)";
+  w.label_length = 17;
+  w.options = 0;
+  w.numbers = &state.azimuth;
+  w.minimum = 0;
+  w.maximum = 360;
+  status = api->widget(session, &w, &item, error);
+  state.azimuth_flags = item.flags;
+  ImGui::EndDisabled();
+  if (status) {
+    return status;
+  }
+  w = editor_widget(RAYIMGUI_WINDOW_END, 0, "");
+  return api->widget(session, &w, &item, error);
+}
+
 struct ImageVisibility {
   uint64_t texture = 0;
   bool collapsed = false, clipped = false;
   uint32_t window_flags = 0, image_flags = 0;
-  int indices = 0, viewport_status = 0;
+  int indices = 0, viewport_status = 0, overlay_indices = 0;
+  bool overlay_cursor_unchanged = false, overlay_viewport_unchanged = false;
+  bool overlay_rect_matches = false;
+  uint32_t overlay_flags = 0;
   bool focus = false, text_input = false, active_widget = false;
   int input_status = 0;
   rayimgui_input_v1 input{sizeof(input)};
@@ -126,6 +196,34 @@ static int32_t visibility_draw(const rayimgui_api_v1* a, uint64_t h, void* data,
   rayimgui_viewport_v1 viewport{sizeof(viewport)};
   state.viewport_status = a->viewport(h, &viewport, error);
   state.viewport = viewport;
+  const auto cursor = ImGui::GetCursorScreenPos();
+  const int overlay_begin = draw->IdxBuffer.Size;
+  const int vertex_begin = draw->VtxBuffer.Size;
+  w = editor_widget(RAYIMGUI_IMAGE_OVERLAY, 703, "");
+  w.texture = state.texture;
+  w.fraction = .5;
+  status = a->widget(h, &w, &item, error);
+  if (status) {
+    return status;
+  }
+  state.overlay_flags = item.flags;
+  state.overlay_indices = draw->IdxBuffer.Size - overlay_begin;
+  const auto after_cursor = ImGui::GetCursorScreenPos();
+  state.overlay_cursor_unchanged =
+      cursor.x == after_cursor.x && cursor.y == after_cursor.y;
+  rayimgui_viewport_v1 after_viewport{sizeof(after_viewport)};
+  const auto after_status = a->viewport(h, &after_viewport, error);
+  state.overlay_viewport_unchanged =
+      after_status == state.viewport_status &&
+      std::memcmp(&viewport, &after_viewport, sizeof(viewport)) == 0;
+  state.overlay_rect_matches = false;
+  if (draw->VtxBuffer.Size == vertex_begin + 4) {
+    const auto& first = draw->VtxBuffer[vertex_begin].pos;
+    const auto& last = draw->VtxBuffer[vertex_begin + 2].pos;
+    state.overlay_rect_matches = first.x == viewport.x && first.y == viewport.y &&
+                                 last.x == viewport.x + viewport.width &&
+                                 last.y == viewport.y + viewport.height;
+  }
   ImGui::GetIO().WantTextInput = state.text_input;
   if (state.active_widget) {
     ImGui::SetActiveID(ImGui::GetID("Numeric field"), ImGui::GetCurrentWindow());
@@ -225,6 +323,55 @@ static int32_t color_draw(const rayimgui_api_v1* a, uint64_t h, void* data,
   w = editor_widget(RAYIMGUI_WINDOW_END, 0, "");
   return a->widget(h, &w, &item, error);
 }
+struct WorkspaceTest {
+  ImVec2 positions[4], sizes[4], label;
+  ImGuiID nodes[4]{};
+  unsigned selections = 0;
+};
+static int32_t workspace_draw(const rayimgui_api_v1* api, uint64_t session, void* data,
+                              rayimgui_error_v1* error) {
+  auto& state = *static_cast<WorkspaceTest*>(data);
+  const uint32_t slots[] = {RAYIMGUI_DOCK_LEFT,
+                            RAYIMGUI_DOCK_CENTER,
+                            RAYIMGUI_DOCK_RIGHT_TOP,
+                            RAYIMGUI_DOCK_RIGHT_BOTTOM};
+  for (unsigned i = 0; i < 4; ++i) {
+    auto w = editor_widget(RAYIMGUI_WINDOW_BEGIN, 900 + i, "Workspace");
+    w.options = slots[i];
+    rayimgui_item_v1 item{sizeof(item)};
+    int32_t status = api->widget(session, &w, &item, error);
+    if (status) {
+      return status;
+    }
+    state.positions[i] = ImGui::GetWindowPos();
+    state.sizes[i] = ImGui::GetWindowSize();
+    state.nodes[i] = ImGui::GetWindowDockID();
+    if (i == 2 && (item.flags & RAYIMGUI_VISIBLE)) {
+      w = editor_widget(RAYIMGUI_TREE_BEGIN, 950, "Selectable object");
+      w.options = RAYIMGUI_TREE_LEAF | RAYIMGUI_TREE_SELECTED;
+      status = api->widget(session, &w, &item, error);
+      if (status) {
+        return status;
+      }
+      state.selections += (item.flags & RAYIMGUI_CHANGED) != 0;
+      state.label = ImGui::GetItemRectMin();
+      state.label.x += 40;
+      state.label.y += 8;
+      w = editor_widget(RAYIMGUI_TREE_END, 0, "");
+      status = api->widget(session, &w, &item, error);
+      if (status) {
+        return status;
+      }
+    }
+    w = editor_widget(RAYIMGUI_WINDOW_END, 0, "");
+    status = api->widget(session, &w, &item, error);
+    if (status) {
+      return status;
+    }
+  }
+  return RAYIMGUI_OK;
+}
+
 int core_tests(char* message, size_t capacity) {
   int checks = 0;
   uint64_t h = 0;
@@ -236,7 +383,7 @@ int core_tests(char* message, size_t capacity) {
     ++checks;                                                                          \
     if (!(expr)) {                                                                     \
       std::snprintf(message, capacity, "line %d: %s: %s", __LINE__, #expr, buffer);    \
-      throw Failure(RAYIMGUI_INTERNAL, message);                                         \
+      throw Failure(RAYIMGUI_INTERNAL, message);                                       \
     }                                                                                  \
   } while (0)
   try {
@@ -244,7 +391,8 @@ int core_tests(char* message, size_t capacity) {
           a->header.abi_minor == RAYIMGUI_ABI_MINOR);
     CHECK(rayimgui_validate_api_v1(
               a, sizeof(a->header), sizeof(*a), RAYIMGUI_CAP_HEADLESS) == 0);
-    rayimgui_api_header_v1 short_table{sizeof(short_table), 1, 0, 0, RAYIMGUI_CAP_HEADLESS};
+    rayimgui_api_header_v1 short_table{
+        sizeof(short_table), 1, 0, 0, RAYIMGUI_CAP_HEADLESS};
     CHECK(rayimgui_validate_api_v1(&short_table, sizeof(short_table), sizeof(*a), 0) ==
           RAYIMGUI_ABI);
     short_table.struct_size = sizeof(*a);
@@ -259,9 +407,9 @@ int core_tests(char* message, size_t capacity) {
     CHECK(rayimgui_validate_api_v1(
               &older, sizeof(older.header), RAYIMGUI_MEMBER_SIZE(step), 0) == 0);
     CHECK(rayimgui_validate_api_v1(&older,
-                                 sizeof(older.header),
-                                 RAYIMGUI_MEMBER_SIZE(input),
-                                 RAYIMGUI_CAP_INPUT) == RAYIMGUI_ABI);
+                                   sizeof(older.header),
+                                   RAYIMGUI_MEMBER_SIZE(input),
+                                   RAYIMGUI_CAP_INPUT) == RAYIMGUI_ABI);
     CHECK(rayimgui_validate_api_v1(a, sizeof(a->header), sizeof(*a) + 8, 0) ==
           RAYIMGUI_ABI);
     rayimgui_session_desc_v1 desc{
@@ -289,16 +437,16 @@ int core_tests(char* message, size_t capacity) {
     uint8_t pixels[20] = {255, 0, 0, 255, 0,   255, 0,   255, 0,   0,
                           0,   0, 0, 0,   255, 255, 255, 255, 255, 255};
     rayimgui_image_v1 image{sizeof(image),
-                          2,
-                          2,
-                          RAYIMGUI_TOP_LEFT,
-                          RAYIMGUI_RGBA,
-                          RAYIMGUI_OPAQUE,
-                          RAYIMGUI_DISPLAY_ENCODED,
-                          12,
-                          sizeof(pixels),
-                          1,
-                          pixels};
+                            2,
+                            2,
+                            RAYIMGUI_TOP_LEFT,
+                            RAYIMGUI_RGBA,
+                            RAYIMGUI_OPAQUE,
+                            RAYIMGUI_DISPLAY_ENCODED,
+                            12,
+                            sizeof(pixels),
+                            1,
+                            pixels};
     uint64_t tex = 0;
     CHECK(a->texture_create(h, &image, &tex, &e) == 0);
     CHECK(test_texture(h, tex).pixels[0] == 255 &&
@@ -587,8 +735,8 @@ int core_tests(char* message, size_t capacity) {
       ImGui::SetWindowCollapsed("Viewport###19", false);
       ImGui::GetIO().AddMousePosEvent(mx + 60, my);
       CHECK(a->step(h, &result, &e) == 0);
-      CHECK(
-          !(client->last_gizmo_flags & (RAYIMGUI_BEGIN | RAYIMGUI_ACTIVE | RAYIMGUI_COMMIT)));
+      CHECK(!(client->last_gizmo_flags &
+              (RAYIMGUI_BEGIN | RAYIMGUI_ACTIVE | RAYIMGUI_COMMIT)));
       CHECK(std::memcmp(hidden_model, client->model, sizeof(hidden_model)) == 0);
       ImGui::GetIO().AddMouseButtonEvent(0, false);
       CHECK(a->step(h, &result, &e) == 0);
@@ -626,6 +774,12 @@ int core_tests(char* message, size_t capacity) {
       CHECK(bool(visibility.window_flags & RAYIMGUI_VISIBLE) == !visibility.collapsed);
       CHECK(bool(visibility.image_flags & RAYIMGUI_VISIBLE) == (mode == 0));
       CHECK((visibility.indices > 0) == (mode == 0));
+      CHECK(visibility.overlay_indices == (mode == 0 ? 6 : 0));
+      CHECK(bool(visibility.overlay_flags & RAYIMGUI_VISIBLE) == (mode == 0));
+      CHECK(!(visibility.overlay_flags & (RAYIMGUI_ACTIVE | RAYIMGUI_CHANGED)));
+      CHECK(visibility.overlay_cursor_unchanged);
+      CHECK(visibility.overlay_viewport_unchanged);
+      CHECK(visibility.overlay_rect_matches == (mode == 0));
       CHECK(visibility.viewport_status == (mode == 0 ? RAYIMGUI_OK : RAYIMGUI_PHASE));
       CHECK(visibility.input_status == (mode == 0 ? RAYIMGUI_OK : RAYIMGUI_PHASE));
     }
@@ -717,6 +871,96 @@ int core_tests(char* message, size_t capacity) {
     CHECK(editor.input.keyboard_available &&
           (editor.input.keys_pressed & RAYIMGUI_KEY_BIT(RAYIMGUI_KEY_F)));
     CHECK(std::strcmp(editor.text, "af") == 0);
+    CHECK(a->close(&h, &e) == 0);
+    // Exercise the actual arc/circle widgets with mouse and keyboard events.
+    CHECK(a->open(&desc, &h, &e) == 0);
+    AngleTest angles;
+    rayimgui_callback_v1 angle_cb{sizeof(angle_cb), 1, angle_draw, &angles};
+    uint64_t angle_id = 0;
+    CHECK(a->register_callback(h, &angle_cb, &angle_id, &e) == 0);
+    for (int frame = 0; frame < 3; ++frame) {
+      CHECK(a->step(h, &result, &e) == 0);
+    }
+    CHECK(angles.elevation == 45 && angles.azimuth == 90);
+    // ImGui rounds mouse coordinates to pixels; allow their angular resolution.
+    auto quarter_point = [&](double degrees) {
+      const double radians = degrees * 3.14159265358979323846 / 180;
+      return ImVec2(angles.quarter_center.x + angles.quarter_radius * std::cos(radians),
+                    angles.quarter_center.y -
+                        angles.quarter_radius * std::sin(radians));
+    };
+    auto circle_point = [&](double degrees) {
+      const double radians = degrees * 3.14159265358979323846 / 180;
+      return ImVec2(angles.circle_center.x + angles.circle_radius * std::sin(radians),
+                    angles.circle_center.y - angles.circle_radius * std::cos(radians));
+    };
+    auto move_mouse = [&](ImVec2 p) {
+      ImGui::GetIO().AddMousePosEvent(p.x, p.y);
+      CHECK(a->step(h, &result, &e) == 0);
+    };
+    move_mouse(quarter_point(45));
+    ImGui::GetIO().AddMouseButtonEvent(0, true);
+    CHECK(a->step(h, &result, &e) == 0);
+    move_mouse(quarter_point(70));
+    CHECK(std::abs(angles.elevation - 70) < .5);
+    CHECK((angles.elevation_flags & (RAYIMGUI_ACTIVE | RAYIMGUI_CHANGED)) ==
+          (RAYIMGUI_ACTIVE | RAYIMGUI_CHANGED));
+    move_mouse(quarter_point(90));
+    CHECK(std::abs(angles.elevation - 90) < .5);
+    ImGui::GetIO().AddMouseButtonEvent(0, false);
+    CHECK(a->step(h, &result, &e) == 0);
+    CHECK((angles.elevation_flags & RAYIMGUI_COMMIT) &&
+          !(angles.elevation_flags & RAYIMGUI_ACTIVE));
+    move_mouse(circle_point(90));
+    ImGui::GetIO().AddMouseButtonEvent(0, true);
+    CHECK(a->step(h, &result, &e) == 0);
+    for (double degrees : {180., 270., 359., 1.}) {
+      move_mouse(circle_point(degrees));
+      CHECK(std::abs(angles.azimuth - degrees) < 1);
+      CHECK(angles.azimuth_flags & RAYIMGUI_ACTIVE);
+    }
+    ImGui::GetIO().AddMouseButtonEvent(0, false);
+    CHECK(a->step(h, &result, &e) == 0);
+    CHECK(angles.azimuth_flags & RAYIMGUI_COMMIT);
+    click(angles.number_center);
+    ImGui::GetIO().AddInputCharactersUTF8("-15");
+    CHECK(a->step(h, &result, &e) == 0);
+    CHECK(angles.elevation == -15 && (angles.elevation_flags & RAYIMGUI_ACTIVE));
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+    CHECK(a->step(h, &result, &e) == 0);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+    CHECK(a->step(h, &result, &e) == 0);
+    CHECK(angles.elevation == -15 && !(angles.elevation_flags & RAYIMGUI_ACTIVE));
+    angles.disabled = true;
+    click(quarter_point(20));
+    CHECK(angles.elevation == -15 && !(angles.elevation_flags & RAYIMGUI_CHANGED));
+    angles.disabled = false;
+    angles.clipped = true;
+    CHECK(a->step(h, &result, &e) == 0);
+    CHECK(!(angles.elevation_flags & RAYIMGUI_VISIBLE));
+    CHECK(a->close(&h, &e) == 0);
+    // Verify the docked panel geometry and real tree-label selection input.
+    auto workspace_desc = desc;
+    workspace_desc.width = 1440;
+    workspace_desc.height = 900;
+    CHECK(a->open(&workspace_desc, &h, &e) == 0);
+    WorkspaceTest workspace;
+    rayimgui_callback_v1 workspace_cb{
+        sizeof(workspace_cb), 1, workspace_draw, &workspace};
+    uint64_t workspace_id = 0;
+    CHECK(a->register_callback(h, &workspace_cb, &workspace_id, &e) == 0);
+    for (int frame = 0; frame < 4; ++frame) {
+      CHECK(a->step(h, &result, &e) == 0);
+    }
+    for (int i = 0; i < 4; ++i) {
+      CHECK(workspace.nodes[i] != 0);
+    }
+    CHECK(workspace.positions[0].x < workspace.positions[1].x);
+    CHECK(workspace.positions[1].x < workspace.positions[2].x);
+    CHECK(workspace.positions[2].y < workspace.positions[3].y);
+    CHECK(workspace.sizes[1].x > workspace.sizes[0].x);
+    click(workspace.label);
+    CHECK(workspace.selections == 1);
     CHECK(a->close(&h, &e) == 0);
     return checks;
   } catch (const std::exception& x) {

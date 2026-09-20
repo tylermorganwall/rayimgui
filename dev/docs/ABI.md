@@ -1,4 +1,33 @@
-# rayimgui native protocol (development 1.2)
+# rayimgui native protocol (development 1.5)
+
+## Angle controls (ABI 1.5)
+
+`RAYIMGUI_ANGLE` edits one finite double in degrees (`numbers`, `count = 1`).
+The default is a full circle: zero at the top, increasing clockwise, with
+`minimum = 0` and `maximum = 360`. `RAYIMGUI_ANGLE_QUARTER` draws an arc from
+zero at the right to 90 at the top; use `maximum = 90` and a minimum from -90
+through zero. The numeric input can retain negative values; the quarter-arc
+handle stays at zero for them. Merely drawing a widget never clamps its value.
+
+The number is editable inside the arc/circle. Drag its handle, click the track,
+or type a value. Numeric edits clamp to the declared bounds. `width`/`height`
+size the diagram in logical pixels; zero defaults to a compact 120-pixel square,
+scaled with the font and reduced to fit the panel. The label is drawn above it.
+Flags combine both input items, including
+`ACTIVE`, `CHANGED`, and `COMMIT`, so expensive consumers can wait for release
+or text deactivation. Disabled scopes and clipping apply normally.
+Check `header.abi_minor >= 5`; no function-table or structure layout changes.
+
+## Image overlays (ABI 1.4)
+
+After a visible image, submit a `RAYIMGUI_IMAGE_OVERLAY` widget in the same
+window with an RGBA `texture` and `fraction` opacity from zero to one.
+The overlay covers the image's letterboxed rectangle and uses its clipping.
+It adds no input item, changes no cursor position, and preserves the viewport
+and gizmo input state. Missing, hidden, or other-window images produce no draw.
+The consumer owns mask generation and uploads ordinary alpha textures.
+Check `header.abi_minor >= 4` before using this widget; table layout is unchanged.
+
 
 This ABI remains **unfrozen**. Version 0.0.4 is an implementation and integration
 test release. Release 1.0 requires the outstanding platform and frontend gates
@@ -226,3 +255,16 @@ and IME integration are not yet exposed by the custom platform adapter.
 Apple deprecated OpenGL; this first backend is a packaging choice. An SDL3/Metal
 implementation can replace it behind the same interface. Linux is explicitly
 X11 (including use through XWayland), not native Wayland.
+
+## ABI 1.3 editor layout and tree selection
+
+The function-table layout is unchanged. New `WINDOW_BEGIN` options select an
+initial dock slot: `RAYIMGUI_DOCK_LEFT`, `RAYIMGUI_DOCK_CENTER`,
+`RAYIMGUI_DOCK_RIGHT_TOP`, or `RAYIMGUI_DOCK_RIGHT_BOTTOM`. Choose one per window.
+The workspace initializes once per session, then follows host-window resizing
+and preserves user rearrangements. Consumers retain ownership of panel contents.
+
+`TREE_BEGIN` accepts `RAYIMGUI_TREE_SELECTED`, `RAYIMGUI_TREE_LEAF`, and
+`RAYIMGUI_TREE_DEFAULT_OPEN`. A label click reports `RAYIMGUI_CHANGED`; an arrow
+click only changes expansion. `RAYIMGUI_VISIBLE` still determines whether to draw
+children, and every begin requires its matching end, including collapsed nodes.

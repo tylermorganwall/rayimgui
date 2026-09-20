@@ -1,7 +1,7 @@
 Package: rayimgui
 Type: Package
 Title: Optional Native Editor Service for R Packages
-Version: 0.0.6
+Version: 0.0.9
 Authors@R: c(person("Tyler", "Morgan-Wall", email = "tylermw@gmail.com",
     role = c("aut", "cph", "cre"), comment = c(ORCID = "0000-0002-3131-3814")),
     person("Omar", "Cornut", role = c("ctb", "cph")),

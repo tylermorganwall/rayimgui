@@ -121,8 +121,9 @@ static Session& session(uint64_t handle, int phase = -1) {
 }
 
 static std::string string(const char* p, uint32_t size) {
-  require(
-      size <= 1048576 && (p || size == 0), RAYIMGUI_INVALID, "Invalid UTF-8 text buffer");
+  require(size <= 1048576 && (p || size == 0),
+          RAYIMGUI_INVALID,
+          "Invalid UTF-8 text buffer");
   require(
       !size || !std::memchr(p, '\0', size), RAYIMGUI_INVALID, "Embedded NUL in label");
   return size ? std::string(p, size) : std::string();
@@ -316,7 +317,7 @@ static int32_t step(uint64_t handle, rayimgui_step_v1* out, rayimgui_error_v1* e
       ImGui::NewFrame();
       frame_started = true;
       ImGuizmo::BeginFrame();
-      ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
+      s.dockspace = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
       s.dispatch = true;
       for (auto& cb : s.callbacks) {
         int32_t status;
@@ -527,6 +528,8 @@ static uint32_t item_flags(bool changed) {
   return flags;
 }
 
+#include "angle_widget.h"
+
 static void numeric(const rayimgui_widget_v1& w, bool integer) {
   require(w.count > 0 && w.count <= 4 &&
               (integer ? w.integers != nullptr : w.numbers != nullptr),
@@ -542,6 +545,39 @@ static void numeric(const rayimgui_widget_v1& w, bool integer) {
     }
   }
 }
+// Initialize a generic workspace once. Dock nodes then resize with the main
+// viewport, and user changes to the panel arrangement survive subsequent frames.
+static void dock_window(Session& s, uint32_t options) {
+  const uint32_t slots[] = {RAYIMGUI_DOCK_LEFT,
+                            RAYIMGUI_DOCK_CENTER,
+                            RAYIMGUI_DOCK_RIGHT_TOP,
+                            RAYIMGUI_DOCK_RIGHT_BOTTOM};
+  unsigned chosen = 4;
+  for (unsigned i = 0; i < 4; ++i) {
+    if (options & slots[i]) {
+      require(chosen == 4, RAYIMGUI_INVALID, "Choose one docking slot per window");
+      chosen = i;
+    }
+  }
+  if (chosen == 4) {
+    return;
+  }
+  if (!s.dock_layout_ready) {
+    ImGui::DockBuilderRemoveNode(s.dockspace);
+    ImGui::DockBuilderAddNode(s.dockspace, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderSetNodeSize(s.dockspace, ImGui::GetMainViewport()->WorkSize);
+    ImGuiID center = s.dockspace, right = 0;
+    ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, .22f, &s.dock_slots[0], &center);
+    ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, .35f, &right, &center);
+    ImGui::DockBuilderSplitNode(
+        right, ImGuiDir_Up, .38f, &s.dock_slots[2], &s.dock_slots[3]);
+    s.dock_slots[1] = center;
+    ImGui::DockBuilderFinish(s.dockspace);
+    s.dock_layout_ready = true;
+  }
+  ImGui::SetNextWindowDockID(s.dock_slots[chosen], ImGuiCond_FirstUseEver);
+}
+
 // Translate the public widget protocol into private ImGui calls. Scope entries
 // track which matching End/Pop calls are required during normal or error cleanup.
 static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* result,
@@ -551,11 +587,15 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
     structure(w);
     structure(result);
     result->flags = 0;
-    require(w->kind >= 1 && w->kind <= RAYIMGUI_TOOLTIP,
+    require(w->kind >= 1 && w->kind <= RAYIMGUI_ANGLE,
             RAYIMGUI_INVALID,
             "Unknown widget kind");
     require(!(w->options & ~(RAYIMGUI_WINDOW_MENU_BAR | RAYIMGUI_WINDOW_POSITION |
-                             RAYIMGUI_WINDOW_VIEWPORT | RAYIMGUI_COLOR_RGB)),
+                             RAYIMGUI_WINDOW_VIEWPORT | RAYIMGUI_COLOR_RGB |
+                             RAYIMGUI_DOCK_LEFT | RAYIMGUI_DOCK_CENTER |
+                             RAYIMGUI_DOCK_RIGHT_TOP | RAYIMGUI_DOCK_RIGHT_BOTTOM |
+                             RAYIMGUI_TREE_SELECTED | RAYIMGUI_TREE_LEAF |
+                             RAYIMGUI_TREE_DEFAULT_OPEN | RAYIMGUI_ANGLE_QUARTER)),
             RAYIMGUI_INVALID,
             "Unknown widget option");
     require(std::isfinite(w->width) && std::isfinite(w->height) &&
@@ -574,6 +614,7 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
     }
     switch (w->kind) {
     case RAYIMGUI_WINDOW_BEGIN:
+      dock_window(s, w->options);
       if (w->options & RAYIMGUI_WINDOW_POSITION) {
         ImGui::SetNextWindowPos(ImVec2(w->x, w->y), ImGuiCond_FirstUseEver);
       }
@@ -585,7 +626,7 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
           nullptr,
           ((w->options & RAYIMGUI_WINDOW_MENU_BAR) ? ImGuiWindowFlags_MenuBar : 0) |
               ((w->options & RAYIMGUI_WINDOW_VIEWPORT) ? ImGuiWindowFlags_NoNavInputs
-                                                     : 0));
+                                                       : 0));
       s.scopes.push_back({w->kind, true});
       has_item = false;
       break;
@@ -653,6 +694,18 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
                                    w->minimum < w->maximum ? &w->minimum : nullptr,
                                    w->minimum < w->maximum ? &w->maximum : nullptr);
       break;
+    case RAYIMGUI_ANGLE:
+      numeric(*w, false);
+      require(w->count == 1 && w->minimum < w->maximum,
+              RAYIMGUI_INVALID,
+              "Angle requires one value and increasing bounds");
+      require((w->options & RAYIMGUI_ANGLE_QUARTER)
+                  ? (w->minimum >= -90 && w->minimum <= 0 && w->maximum == 90)
+                  : (w->minimum == 0 && w->maximum == 360),
+              RAYIMGUI_INVALID,
+              "Angle bounds must cover the quarter arc or full circle");
+      result->flags = angle_widget(*w, label, stable);
+      return;
     case RAYIMGUI_COLOR: {
       numeric(*w, false);
       require(w->count == 3 && std::isfinite(w->fraction) && w->fraction >= 0,
@@ -714,10 +767,24 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
       }
       break;
     }
-    case RAYIMGUI_TREE_BEGIN:
-      visible = ImGui::TreeNode(stable.c_str());
+    case RAYIMGUI_TREE_BEGIN: {
+      ImGuiTreeNodeFlags flags =
+          ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
+      if (w->options & RAYIMGUI_TREE_SELECTED) {
+        flags |= ImGuiTreeNodeFlags_Selected;
+      }
+      if (w->options & RAYIMGUI_TREE_LEAF) {
+        flags |= ImGuiTreeNodeFlags_Leaf;
+      }
+      if (w->options & RAYIMGUI_TREE_DEFAULT_OPEN) {
+        flags |= ImGuiTreeNodeFlags_DefaultOpen;
+      }
+      visible = ImGui::TreeNodeEx(stable.c_str(), flags);
+      // Clicking an arrow only expands/collapses; clicking the label selects.
+      changed = ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen();
       s.scopes.push_back({w->kind, visible});
       break;
+    }
     case RAYIMGUI_TREE_END:
       end_scope(s, RAYIMGUI_TREE_BEGIN);
       has_item = false;
@@ -763,7 +830,8 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
       has_item = false;
       break;
     case RAYIMGUI_PROGRESS:
-      require(std::isfinite(w->fraction), RAYIMGUI_INVALID, "Invalid progress fraction");
+      require(
+          std::isfinite(w->fraction), RAYIMGUI_INVALID, "Invalid progress fraction");
       ImGui::ProgressBar(static_cast<float>(std::clamp(w->fraction, 0.0, 1.0)),
                          ImVec2(w->width, w->height),
                          label.c_str());
@@ -828,6 +896,32 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
           v.inside && v.focused && v.mouse_clicked && !v.widget_owns_mouse;
       s.viewport_window = window->ID;
       s.has_viewport = true;
+      break;
+    }
+    case RAYIMGUI_IMAGE_OVERLAY: {
+      auto& t = texture(s, w->texture);
+      require(std::isfinite(w->fraction) && w->fraction >= 0 && w->fraction <= 1,
+              RAYIMGUI_INVALID,
+              "Overlay opacity must be between zero and one");
+      has_item = false;
+      auto* window = ImGui::GetCurrentWindow();
+      visible = s.has_viewport && window->ID == s.viewport_window && !window->SkipItems;
+      if (!visible) {
+        break;
+      }
+      // Match the letterboxed image exactly. This draw-only layer cannot steal
+      // clicks from picking/gizmos, advance the cursor, or register a viewport.
+      const auto& v = s.viewport;
+      const ImVec2 begin(v.x, v.y), end(v.x + v.width, v.y + v.height);
+      auto* draw = ImGui::GetWindowDrawList();
+      draw->PushClipRect(begin, end, true);
+      draw->AddImage(static_cast<ImTextureID>(s.headless ? 1 : t.gpu),
+                     begin,
+                     end,
+                     ImVec2(0, 0),
+                     ImVec2(1, 1),
+                     IM_COL32(255, 255, 255, int(255 * w->fraction)));
+      draw->PopClipRect();
       break;
     }
     case RAYIMGUI_TOOLTIP:
@@ -956,12 +1050,12 @@ static int32_t gizmo(uint64_t h, const rayimgui_gizmo_v1* g, rayimgui_item_v1* o
     GizmoDrawCheckpoint drawing(draw);
     auto operation = g->operation == RAYIMGUI_TRANSLATE ? ImGuizmo::TRANSLATE
                      : g->operation == RAYIMGUI_ROTATE  ? ImGuizmo::ROTATE
-                                                      : ImGuizmo::SCALE;
+                                                        : ImGuizmo::SCALE;
     bool changed = ImGuizmo::Manipulate(g->view,
                                         g->projection_matrix,
                                         operation,
                                         g->mode == RAYIMGUI_LOCAL ? ImGuizmo::LOCAL
-                                                                : ImGuizmo::WORLD,
+                                                                  : ImGuizmo::WORLD,
                                         edited,
                                         nullptr,
                                         g->snap_enabled ? g->snap : nullptr);
@@ -1046,8 +1140,9 @@ static int32_t input(uint64_t h, rayimgui_input_v1* out, rayimgui_error_v1* e) {
         ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     out->mouse_available =
         !blocked && s.viewport.inside && !s.viewport.widget_owns_mouse;
-    out->modifiers = (io.KeyShift ? RAYIMGUI_SHIFT : 0) | (io.KeyCtrl ? RAYIMGUI_CTRL : 0) |
-                     (io.KeyAlt ? RAYIMGUI_ALT : 0) | (io.KeySuper ? RAYIMGUI_SUPER : 0);
+    out->modifiers = (io.KeyShift ? RAYIMGUI_SHIFT : 0) |
+                     (io.KeyCtrl ? RAYIMGUI_CTRL : 0) | (io.KeyAlt ? RAYIMGUI_ALT : 0) |
+                     (io.KeySuper ? RAYIMGUI_SUPER : 0);
     const ImGuiKey extra[] = {ImGuiKey_Tab,
                               ImGuiKey_LeftArrow,
                               ImGuiKey_RightArrow,
@@ -1106,8 +1201,9 @@ static int32_t event_push(uint64_t h, const rayimgui_event_v1* event,
             RAYIMGUI_INVALID,
             "Invalid event payload or phase");
     for (uint32_t i = 0; i < event->count; ++i) {
-      require(
-          std::isfinite(event->values[i]), RAYIMGUI_INVALID, "Non-finite event payload");
+      require(std::isfinite(event->values[i]),
+              RAYIMGUI_INVALID,
+              "Non-finite event payload");
     }
     require(
         s.events.size() < 1024, RAYIMGUI_LIMIT, "Event queue full; poll between steps");
@@ -1131,9 +1227,9 @@ const rayimgui_api_v1* api() {
        RAYIMGUI_ABI_MAJOR,
        RAYIMGUI_ABI_MINOR,
        0,
-       RAYIMGUI_CAP_HEADLESS | RAYIMGUI_CAP_DOCKING | RAYIMGUI_CAP_GIZMO | RAYIMGUI_CAP_RGBA8 |
-           RAYIMGUI_CAP_WIDGETS | RAYIMGUI_CAP_EVENTS | RAYIMGUI_CAP_INPUT |
-           (RAYIMGUI_NATIVE ? RAYIMGUI_CAP_NATIVE : 0)},
+       RAYIMGUI_CAP_HEADLESS | RAYIMGUI_CAP_DOCKING | RAYIMGUI_CAP_GIZMO |
+           RAYIMGUI_CAP_RGBA8 | RAYIMGUI_CAP_WIDGETS | RAYIMGUI_CAP_EVENTS |
+           RAYIMGUI_CAP_INPUT | (RAYIMGUI_NATIVE ? RAYIMGUI_CAP_NATIVE : 0)},
       open_session,
       close_session,
       register_callback,

@@ -1,3 +1,18 @@
+# rayimgui 0.0.9
+
+* Add a generic angle widget (ABI 1.5): a draggable quarter arc or full circle
+  with an embedded numeric input and combined drag/text interaction flags.
+
+# rayimgui 0.0.8
+
+* Add a generic RGBA image overlay widget (ABI 1.4). Consumers can display
+  selection masks without changing image pixels, viewport input, or layout.
+
+# rayimgui 0.0.7
+
+- Add ABI 1.3 initial docking slots for resizable editor workspaces.
+- Add selected/leaf/default-open tree options and label-click selection events.
+
 # rayimgui 0.0.6
 
 - Rename the package and native protocol prefix to `rayimgui`. Public headers

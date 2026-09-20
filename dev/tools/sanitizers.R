@@ -17,6 +17,7 @@ with_work(function(work) {
   ))
   files <- c(
     "provider.cpp",
+    "angle_widget.h",
     "backend_none.cpp",
     "core_tests.cpp",
     "internal.h",
