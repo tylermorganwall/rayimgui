@@ -62,6 +62,16 @@ struct Scope {
   uint32_t kind;
   bool active;
 };
+struct FilePickerEntry {
+  std::string name;
+  bool directory = false;
+};
+struct FilePickerState {
+  std::string directory, selected, error;
+  char location[4096]{};
+  bool show_hidden = false;
+  std::vector<FilePickerEntry> entries;
+};
 // One execution-thread session owns all provider resources. A poisoned frame
 // may be closed, but cannot dispatch more callbacks or accept further edits.
 struct Session {
@@ -75,8 +85,13 @@ struct Session {
   std::deque<rayimgui_event_v1> events;
   rayimgui_viewport_v1 viewport{};
   ImGuiID viewport_window = 0;
-  ImGuiID dockspace = 0, dock_slots[4]{};
+  // Transient input ownership, refreshed by the last viewport input query.
+  bool viewport_input_queried = false, viewport_keyboard_available = false;
+  ImGuiID dockspace = 0, dock_slots[5]{};
   bool dock_layout_ready = false;
+  bool history_shortcuts = false;
+  bool escape_closes = false;
+  FilePickerState file_picker;
   bool has_viewport = false, gizmo_active = false, gizmo_drawn = false;
   uint64_t gizmo_id = 0;
   // Keep a value snapshot for cancellation, never a borrowed model pointer.

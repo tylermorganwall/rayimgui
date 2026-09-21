@@ -7,6 +7,9 @@
 #include <cstdio>
 #include <limits>
 #include <cstdlib>
+#include <filesystem>
+#include <array>
+#include <cctype>
 
 void rayimgui_assert_failed(const char* expression, const char* file, int line) {
   static thread_local char message[512];
@@ -168,7 +171,8 @@ static int32_t open_session(const rayimgui_session_desc_v1* desc, uint64_t* out,
             RAYIMGUI_INVALID,
             "Output session must be a zero-initialized handle");
     require(!current, RAYIMGUI_BUSY, "Only one session is supported");
-    require(!(desc->flags & ~(RAYIMGUI_HEADLESS | RAYIMGUI_HIDDEN)),
+    require(!(desc->flags & ~(RAYIMGUI_HEADLESS | RAYIMGUI_HIDDEN |
+                              RAYIMGUI_HISTORY_SHORTCUTS | RAYIMGUI_ESCAPE_CLOSE)),
             RAYIMGUI_INVALID,
             "Unknown session flags");
     require(desc->width > 0 && desc->height > 0 && desc->width <= 16384 &&
@@ -178,13 +182,16 @@ static int32_t open_session(const rayimgui_session_desc_v1* desc, uint64_t* out,
     auto title = string(desc->title, desc->title_length);
     auto s = std::make_unique<Session>();
     s->headless = (desc->flags & RAYIMGUI_HEADLESS) != 0;
+    s->history_shortcuts = (desc->flags & RAYIMGUI_HISTORY_SHORTCUTS) != 0;
+    s->escape_closes = (desc->flags & RAYIMGUI_ESCAPE_CLOSE) != 0;
     if (s->headless) {
       s->backend = none_backend();
     } else {
 #if RAYIMGUI_NATIVE
       s->backend = glfw_backend();
 #else
-            throw Failure(RAYIMGUI_BACKEND_NOT_BUILT, "Native backend not built; install with --with-gui=glfw");
+      throw Failure(RAYIMGUI_BACKEND_NOT_BUILT,
+                    "Native backend not built; install with --with-gui=glfw");
 #endif
     }
     try {
@@ -291,6 +298,15 @@ static void end_scope(Session& s, uint32_t kind) {
     case RAYIMGUI_MENU_BEGIN:
       ImGui::EndMenu();
       break;
+    case RAYIMGUI_CONTEXT_BEGIN:
+      ImGui::EndPopup();
+      break;
+    case RAYIMGUI_TAB_BAR_BEGIN:
+      ImGui::EndTabBar();
+      break;
+    case RAYIMGUI_TAB_BEGIN:
+      ImGui::EndTabItem();
+      break;
     case RAYIMGUI_DISABLED_BEGIN:
       ImGui::EndDisabled();
       break;
@@ -298,6 +314,40 @@ static void end_scope(Session& s, uint32_t kind) {
   }
   s.scopes.pop_back();
 }
+// Draw focus after callbacks so the border follows the final input/gizmo state.
+// Draw-list primitives do not create items, intercept clicks or enter snapshots.
+static void draw_viewport_focus(Session& s) {
+  if (!s.has_viewport || !s.viewport_input_queried) {
+    return;
+  }
+  auto* window = ImGui::FindWindowByID(s.viewport_window);
+  if (!window || window->SkipItems) {
+    return;
+  }
+  const auto& view = s.viewport;
+  const bool focused =
+      view.focused && (s.viewport_keyboard_available || view.gizmo_active ||
+                       (view.gizmo_hovered && !view.widget_owns_mouse));
+  if (!focused) {
+    return;
+  }
+  const float thickness = 2 * ImGui::GetFontSize() / 13.f;
+  const float inset = thickness / 2;
+  const ImVec2 minimum(view.x, view.y),
+      maximum(view.x + view.width, view.y + view.height);
+  auto* draw = window->DrawList;
+  draw->PushClipRect(window->InnerClipRect.Min, window->InnerClipRect.Max, true);
+  draw->PushClipRect(minimum, maximum, true);
+  draw->AddRect(ImVec2(minimum.x + inset, minimum.y + inset),
+                ImVec2(maximum.x - inset, maximum.y - inset),
+                IM_COL32(65, 175, 255, 255),
+                0,
+                0,
+                thickness);
+  draw->PopClipRect();
+  draw->PopClipRect();
+}
+
 // A frame owns callback dispatch and presentation as one operation. On failure,
 // unwind GUI scopes, restore the host context, and require the session to close.
 static int32_t step(uint64_t handle, rayimgui_step_v1* out, rayimgui_error_v1* e) {
@@ -306,6 +356,7 @@ static int32_t step(uint64_t handle, rayimgui_step_v1* out, rayimgui_error_v1* e
     structure(out);
     bool frame_started = false;
     s.has_viewport = false;
+    s.viewport_input_queried = s.viewport_keyboard_available = false;
     s.gizmo_drawn = false;
     auto now = std::chrono::steady_clock::now();
     double dt = std::chrono::duration<double>(now - s.previous).count();
@@ -343,6 +394,30 @@ static int32_t step(uint64_t handle, rayimgui_step_v1* out, rayimgui_error_v1* e
         ImGuizmo::Enable(false);
         s.gizmo_active = false;
         s.gizmo_id = 0;
+      }
+      draw_viewport_focus(s);
+      // Escape is a window-level close request for consumers that opt in.
+      // Read the press directly: text fields and popups can lock key ownership,
+      // but must not swallow this shortcut. Finish the frame and let the consumer
+      // stop its workers and close the session through its normal cleanup path.
+      const auto* escape = ImGui::GetKeyData(ImGuiKey_Escape);
+      if (s.escape_closes && s.backend->focused() && escape->Down &&
+          escape->DownDuration == 0.0f) {
+        s.close_requested = true;
+      }
+      // Route application history once per key press, from any focused panel.
+      // Text fields and active drags keep their own input/undo behavior; consumers
+      // opt in and drain these value-only events after the callback has returned.
+      if (s.history_shortcuts && s.backend->focused() && (io.KeyCtrl || io.KeySuper) &&
+          !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_Z, false) && !io.WantTextInput &&
+          !ImGui::IsAnyItemActive() && !s.gizmo_active &&
+          !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
+          s.events.size() < 1024) {
+        rayimgui_event_v1 event{};
+        event.struct_size = sizeof(event);
+        event.phase = RAYIMGUI_COMMIT;
+        event.command = io.KeyShift ? RAYIMGUI_COMMAND_REDO : RAYIMGUI_COMMAND_UNDO;
+        s.events.push_back(event);
       }
       s.dispatch = false;
       ImGui::Render();
@@ -529,6 +604,7 @@ static uint32_t item_flags(bool changed) {
 }
 
 #include "angle_widget.h"
+#include "file_picker.h"
 
 static void numeric(const rayimgui_widget_v1& w, bool integer) {
   require(w.count > 0 && w.count <= 4 &&
@@ -545,21 +621,59 @@ static void numeric(const rayimgui_widget_v1& w, bool integer) {
     }
   }
 }
+// ImGui's scalar parser accepts a numeric prefix (for example "1e" as 1).
+// Consumers can opt into complete-number validation while text entry is active.
+static bool invalid_numeric_text(rayimgui_widget_v1& w) {
+  if (!(w.options & RAYIMGUI_VALIDATE_NUMBER)) {
+    return false;
+  }
+  require(w.text && w.text_capacity > 0 && w.text_capacity <= 1048576,
+          RAYIMGUI_INVALID,
+          "Numeric validation requires a diagnostic buffer");
+  w.text[0] = '\0';
+  auto* state = ImGui::GetInputTextState(GImGui->ActiveId);
+  if (!ImGui::IsItemActive() || !ImGui::TempInputIsActive(GImGui->ActiveId) || !state ||
+      !state->TextA.Data) {
+    return false;
+  }
+  const char* input = state->TextA.Data;
+  char* end = nullptr;
+  const double value = std::strtod(input, &end);
+  const bool parsed = end != input;
+  while (end && std::isspace(static_cast<unsigned char>(*end))) {
+    ++end;
+  }
+  const char* message = nullptr;
+  if (!parsed || !end || *end != '\0') {
+    message = "Enter a complete number.";
+  } else if (!std::isfinite(value)) {
+    message = "Enter a finite number.";
+  } else if (w.kind == RAYIMGUI_INT &&
+             (value != std::floor(value) || value < INT32_MIN || value > INT32_MAX)) {
+    message = "Enter a whole number within the 32-bit integer range.";
+  }
+  if (message) {
+    std::snprintf(w.text, w.text_capacity, "%s", message);
+  }
+  return message != nullptr;
+}
+
 // Initialize a generic workspace once. Dock nodes then resize with the main
 // viewport, and user changes to the panel arrangement survive subsequent frames.
 static void dock_window(Session& s, uint32_t options) {
   const uint32_t slots[] = {RAYIMGUI_DOCK_LEFT,
                             RAYIMGUI_DOCK_CENTER,
                             RAYIMGUI_DOCK_RIGHT_TOP,
-                            RAYIMGUI_DOCK_RIGHT_BOTTOM};
-  unsigned chosen = 4;
-  for (unsigned i = 0; i < 4; ++i) {
+                            RAYIMGUI_DOCK_RIGHT_BOTTOM,
+                            RAYIMGUI_DOCK_BOTTOM};
+  unsigned chosen = 5;
+  for (unsigned i = 0; i < 5; ++i) {
     if (options & slots[i]) {
-      require(chosen == 4, RAYIMGUI_INVALID, "Choose one docking slot per window");
+      require(chosen == 5, RAYIMGUI_INVALID, "Choose one docking slot per window");
       chosen = i;
     }
   }
-  if (chosen == 4) {
+  if (chosen == 5) {
     return;
   }
   if (!s.dock_layout_ready) {
@@ -575,6 +689,13 @@ static void dock_window(Session& s, uint32_t options) {
     ImGui::DockBuilderFinish(s.dockspace);
     s.dock_layout_ready = true;
   }
+  if (chosen == 4 && !s.dock_slots[4]) {
+    // Add the strip only when requested. Splitting the root preserves the
+    // existing column nodes and also supports consumers adding this panel later.
+    ImGui::DockBuilderSplitNode(
+        s.dockspace, ImGuiDir_Down, .24f, &s.dock_slots[4], nullptr);
+    ImGui::DockBuilderFinish(s.dockspace);
+  }
   ImGui::SetNextWindowDockID(s.dock_slots[chosen], ImGuiCond_FirstUseEver);
 }
 
@@ -587,17 +708,20 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
     structure(w);
     structure(result);
     result->flags = 0;
-    require(w->kind >= 1 && w->kind <= RAYIMGUI_ANGLE,
+    require(w->kind >= 1 && w->kind <= RAYIMGUI_TAB_END,
             RAYIMGUI_INVALID,
             "Unknown widget kind");
-    require(!(w->options & ~(RAYIMGUI_WINDOW_MENU_BAR | RAYIMGUI_WINDOW_POSITION |
-                             RAYIMGUI_WINDOW_VIEWPORT | RAYIMGUI_COLOR_RGB |
-                             RAYIMGUI_DOCK_LEFT | RAYIMGUI_DOCK_CENTER |
-                             RAYIMGUI_DOCK_RIGHT_TOP | RAYIMGUI_DOCK_RIGHT_BOTTOM |
-                             RAYIMGUI_TREE_SELECTED | RAYIMGUI_TREE_LEAF |
-                             RAYIMGUI_TREE_DEFAULT_OPEN | RAYIMGUI_ANGLE_QUARTER)),
-            RAYIMGUI_INVALID,
-            "Unknown widget option");
+    require(
+        !(w->options &
+          ~(RAYIMGUI_WINDOW_MENU_BAR | RAYIMGUI_WINDOW_POSITION |
+            RAYIMGUI_WINDOW_VIEWPORT | RAYIMGUI_COLOR_RGB | RAYIMGUI_DOCK_LEFT |
+            RAYIMGUI_DOCK_CENTER | RAYIMGUI_DOCK_RIGHT_TOP |
+            RAYIMGUI_DOCK_RIGHT_BOTTOM | RAYIMGUI_TREE_SELECTED | RAYIMGUI_TREE_LEAF |
+            RAYIMGUI_TREE_DEFAULT_OPEN | RAYIMGUI_ANGLE_QUARTER | RAYIMGUI_DOCK_BOTTOM |
+            RAYIMGUI_CHILD_HORIZONTAL_SCROLL | RAYIMGUI_IMAGE_SELECTED |
+            RAYIMGUI_TOOLTIP_ERROR | RAYIMGUI_VALIDATE_NUMBER)),
+        RAYIMGUI_INVALID,
+        "Unknown widget option");
     require(std::isfinite(w->width) && std::isfinite(w->height) &&
                 std::isfinite(w->x) && std::isfinite(w->y),
             RAYIMGUI_INVALID,
@@ -611,6 +735,10 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
     // Reserve before Begin so allocation failure cannot strand a scope.
     if (s.scopes.capacity() < s.scopes.size() + 1) {
       s.scopes.reserve(s.scopes.size() + 16);
+    }
+    if (w->width > 0 && (w->kind == RAYIMGUI_DOUBLE || w->kind == RAYIMGUI_INT ||
+                         w->kind == RAYIMGUI_COMBO)) {
+      ImGui::SetNextItemWidth(w->width);
     }
     switch (w->kind) {
     case RAYIMGUI_WINDOW_BEGIN:
@@ -635,7 +763,12 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
       has_item = false;
       break;
     case RAYIMGUI_CHILD_BEGIN:
-      visible = ImGui::BeginChild(stable.c_str(), ImVec2(w->width, w->height));
+      visible = ImGui::BeginChild(stable.c_str(),
+                                  ImVec2(w->width, w->height),
+                                  0,
+                                  (w->options & RAYIMGUI_CHILD_HORIZONTAL_SCROLL)
+                                      ? ImGuiWindowFlags_HorizontalScrollbar
+                                      : 0);
       s.scopes.push_back({w->kind, true});
       has_item = false;
       break;
@@ -669,6 +802,8 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
     }
     case RAYIMGUI_INT: {
       numeric(*w, true);
+      std::array<int32_t, 4> original{};
+      std::copy_n(w->integers, w->count, original.begin());
       require(w->minimum >= INT32_MIN && w->minimum <= INT32_MAX &&
                   w->maximum >= INT32_MIN && w->maximum <= INT32_MAX,
               RAYIMGUI_INVALID,
@@ -682,10 +817,17 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
                                    static_cast<float>(w->speed),
                                    lo < hi ? &lo : nullptr,
                                    lo < hi ? &hi : nullptr);
+      if (invalid_numeric_text(*w)) {
+        std::copy_n(original.begin(), w->count, w->integers);
+        changed = false;
+        result->flags |= RAYIMGUI_INPUT_INVALID;
+      }
       break;
     }
-    case RAYIMGUI_DOUBLE:
+    case RAYIMGUI_DOUBLE: {
       numeric(*w, false);
+      std::array<double, 4> original{};
+      std::copy_n(w->numbers, w->count, original.begin());
       changed = ImGui::DragScalarN(stable.c_str(),
                                    ImGuiDataType_Double,
                                    w->numbers,
@@ -693,7 +835,13 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
                                    static_cast<float>(w->speed),
                                    w->minimum < w->maximum ? &w->minimum : nullptr,
                                    w->minimum < w->maximum ? &w->maximum : nullptr);
+      if (invalid_numeric_text(*w)) {
+        std::copy_n(original.begin(), w->count, w->numbers);
+        changed = false;
+        result->flags |= RAYIMGUI_INPUT_INVALID;
+      }
       break;
+    }
     case RAYIMGUI_ANGLE:
       numeric(*w, false);
       require(w->count == 1 && w->minimum < w->maximum,
@@ -732,11 +880,16 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
       }
       break;
     }
+    case RAYIMGUI_FILE_PICKER:
     case RAYIMGUI_INPUT_TEXT:
       require(w->text && w->text_capacity > 0 && w->text_capacity <= 1048576 &&
                   std::memchr(w->text, 0, w->text_capacity),
               RAYIMGUI_INVALID,
               "Text requires a bounded NUL-terminated writable buffer");
+      if (w->kind == RAYIMGUI_FILE_PICKER) {
+        result->flags = file_picker(s, *w, stable);
+        return;
+      }
       changed = ImGui::InputText(stable.c_str(), w->text, w->text_capacity);
       break;
     case RAYIMGUI_COMBO: {
@@ -808,6 +961,40 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
       break;
     case RAYIMGUI_MENU_ITEM:
       changed = ImGui::MenuItem(stable.c_str());
+      break;
+    case RAYIMGUI_CONTEXT_BEGIN:
+      // Right-click opens a menu without activating the preceding item. Its
+      // disabled state and clipping still determine whether it can be opened.
+      visible = ImGui::BeginPopupContextItem(suffix, ImGuiPopupFlags_MouseButtonRight);
+      s.scopes.push_back({w->kind, visible});
+      has_item = false;
+      break;
+    case RAYIMGUI_CONTEXT_END:
+      end_scope(s, RAYIMGUI_CONTEXT_BEGIN);
+      has_item = false;
+      break;
+    case RAYIMGUI_TAB_BAR_BEGIN:
+      visible = ImGui::BeginTabBar(suffix);
+      s.scopes.push_back({w->kind, visible});
+      has_item = false;
+      break;
+    case RAYIMGUI_TAB_BAR_END:
+      end_scope(s, RAYIMGUI_TAB_BAR_BEGIN);
+      has_item = false;
+      break;
+    case RAYIMGUI_TAB_BEGIN:
+      require(!s.scopes.empty() && s.scopes.back().kind == RAYIMGUI_TAB_BAR_BEGIN &&
+                  s.scopes.back().active,
+              RAYIMGUI_PHASE,
+              "Tab requires an active tab bar");
+      // Stable IDs retain the selected tab across frames and label changes.
+      visible = ImGui::BeginTabItem(stable.c_str());
+      s.scopes.push_back({w->kind, visible});
+      has_item = false;
+      break;
+    case RAYIMGUI_TAB_END:
+      end_scope(s, RAYIMGUI_TAB_BEGIN);
+      has_item = false;
       break;
     case RAYIMGUI_SEPARATOR:
       ImGui::Separator();
@@ -895,7 +1082,51 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
       v.background_click =
           v.inside && v.focused && v.mouse_clicked && !v.widget_owns_mouse;
       s.viewport_window = window->ID;
+      s.viewport_input_queried = s.viewport_keyboard_available = false;
       s.has_viewport = true;
+      break;
+    }
+    case RAYIMGUI_IMAGE_BUTTON: {
+      auto& t = texture(s, w->texture);
+      require(w->width > 0 && w->height > 0,
+              RAYIMGUI_INVALID,
+              "Image button requires positive dimensions");
+      // One ordinary input item owns the image and caption. It must never
+      // replace the main viewport or its camera/gizmo input metadata.
+      const ImVec2 origin = ImGui::GetCursorScreenPos();
+      const ImVec2 padding = ImGui::GetStyle().FramePadding;
+      const float caption = label.empty() ? 0 : ImGui::GetTextLineHeightWithSpacing();
+      changed = ImGui::Button(
+          suffix,
+          ImVec2(w->width + 2 * padding.x, w->height + caption + 2 * padding.y));
+      if (ImGui::IsItemVisible()) {
+        const float scale = std::min(w->width / t.width, w->height / t.height);
+        const ImVec2 begin(origin.x + padding.x + (w->width - t.width * scale) / 2,
+                           origin.y + padding.y + (w->height - t.height * scale) / 2);
+        const ImVec2 end(begin.x + t.width * scale, begin.y + t.height * scale);
+        auto* draw = ImGui::GetWindowDrawList();
+        // Letterbox the image without stretching it.
+        draw->AddRectFilled(ImVec2(origin.x + padding.x, origin.y + padding.y),
+                            ImVec2(origin.x + padding.x + w->width,
+                                   origin.y + padding.y + w->height + caption),
+                            ImGui::GetColorU32(ImGuiCol_WindowBg));
+        draw->AddImage(static_cast<ImTextureID>(s.headless ? 1 : t.gpu), begin, end);
+        if (!label.empty()) {
+          draw->PushClipRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), true);
+          draw->AddText(ImVec2(origin.x + padding.x, origin.y + padding.y + w->height),
+                        ImGui::GetColorU32(ImGuiCol_Text),
+                        label.c_str());
+          draw->PopClipRect();
+        }
+        if (w->options & RAYIMGUI_IMAGE_SELECTED) {
+          draw->AddRect(ImGui::GetItemRectMin(),
+                        ImGui::GetItemRectMax(),
+                        ImGui::GetColorU32(ImGuiCol_PlotHistogram),
+                        0,
+                        0,
+                        2);
+        }
+      }
       break;
     }
     case RAYIMGUI_IMAGE_OVERLAY: {
@@ -925,15 +1156,34 @@ static int32_t widget(uint64_t h, rayimgui_widget_v1* w, rayimgui_item_v1* resul
       break;
     }
     case RAYIMGUI_TOOLTIP:
-      if (ImGui::IsItemHovered()) {
+      // Decorate the last input without advancing layout or stealing its input.
+      // Keep diagnostics hoverable even while its text editor or popup is active.
+      if ((w->options & RAYIMGUI_TOOLTIP_ERROR) && !label.empty() &&
+          ImGui::IsItemVisible()) {
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(ImGui::GetItemRectMin(),
+                            ImGui::GetItemRectMax(),
+                            IM_COL32(230, 45, 45, 55),
+                            3);
+        draw->AddRect(ImGui::GetItemRectMin(),
+                      ImGui::GetItemRectMax(),
+                      IM_COL32(255, 75, 75, 255),
+                      3,
+                      0,
+                      1.5f);
+      }
+      if (!label.empty() &&
+          ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
         ImGui::BeginTooltip();
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 36);
         ImGui::TextUnformatted(label.c_str());
+        ImGui::PopTextWrapPos();
         ImGui::EndTooltip();
       }
       has_item = false;
       break;
     }
-    result->flags = has_item ? item_flags(changed) : 0;
+    result->flags |= has_item ? item_flags(changed) : 0;
     if (visible) {
       result->flags |= RAYIMGUI_VISIBLE;
     } else {
@@ -971,6 +1221,76 @@ static void matrix(const float* m) {
       for (int k = col; k < 4; ++k) {
         a[r][k] -= f * a[col][k];
       }
+    }
+  }
+}
+// The gizmo's handles use normalized directions. Normalize with double precision
+// before calling ImGuizmo so its float epsilon cannot erase a nearly flat axis.
+static std::array<double, 3> model_scale(const float* model) {
+  std::array<double, 3> lengths;
+  for (int axis = 0; axis < 3; ++axis) {
+    lengths[axis] = std::hypot(double(model[4 * axis]),
+                               double(model[4 * axis + 1]),
+                               double(model[4 * axis + 2]));
+    require(lengths[axis] > 0 && std::isfinite(lengths[axis]),
+            RAYIMGUI_INVALID,
+            "Object scale must be finite and nonzero");
+  }
+  return lengths;
+}
+static void unit_scale(float* model) {
+  const auto lengths = model_scale(model);
+  for (int axis = 0; axis < 3; ++axis) {
+    for (int row = 0; row < 3; ++row) {
+      model[4 * axis + row] /= lengths[axis];
+    }
+  }
+}
+
+// Convert handle movement back to real object scales using the gesture's start.
+// Ordinary scales retain proportional movement; below unit scale, dragging has
+// a fixed sensitivity so a flattened object can grow again in a single gesture.
+static void recoverable_scale(const float* start, float* model) {
+  const auto origin = model_scale(start);
+  const auto handles = model_scale(model);
+  auto ratios = handles;
+  for (double& ratio : ratios) {
+    if (std::abs(ratio - 1) < 1e-6) {
+      ratio = 1; // Normalizing a rotated basis must not edit an untouched axis.
+    }
+  }
+  if (ratios[0] == 1 && ratios[1] == 1 && ratios[2] == 1) {
+    std::memcpy(model, start, 16 * sizeof(float));
+    return;
+  }
+  std::array<double, 3> scales;
+  const bool uniform =
+      std::abs(ratios[0] - ratios[1]) < 1e-6 && std::abs(ratios[0] - ratios[2]) < 1e-6;
+  if (uniform) {
+    // The center handle must preserve proportions, even for unequal scales.
+    // Stop shrinking when any axis reaches the floor; caller-supplied smaller
+    // scales remain valid and can grow without jumping on the initial click.
+    const double largest = *std::max_element(origin.begin(), origin.end());
+    double floor = 0;
+    for (double value : origin) {
+      floor = std::max(floor, std::min(1.0, .001 / value));
+    }
+    const double factor =
+        std::max(floor, 1 + (ratios[0] - 1) * std::max(largest, 1.0) / largest);
+    for (int axis = 0; axis < 3; ++axis) {
+      scales[axis] = origin[axis] * factor;
+    }
+  } else {
+    for (int axis = 0; axis < 3; ++axis) {
+      scales[axis] =
+          std::max(std::min(.001, origin[axis]),
+                   origin[axis] + (ratios[axis] - 1) * std::max(origin[axis], 1.0));
+    }
+  }
+  // Scale the existing directions, retaining rotations, reflections and origin.
+  for (int axis = 0; axis < 3; ++axis) {
+    for (int row = 0; row < 3; ++row) {
+      model[4 * axis + row] *= scales[axis] / handles[axis];
     }
   }
 }
@@ -1047,6 +1367,10 @@ static int32_t gizmo(uint64_t h, const rayimgui_gizmo_v1* g, rayimgui_item_v1* o
     float original[16], edited[16];
     std::memcpy(original, g->model, sizeof(original));
     std::memcpy(edited, original, sizeof(edited));
+    const bool scaling = g->operation == RAYIMGUI_SCALE;
+    if (scaling) {
+      unit_scale(edited);
+    }
     GizmoDrawCheckpoint drawing(draw);
     auto operation = g->operation == RAYIMGUI_TRANSLATE ? ImGuizmo::TRANSLATE
                      : g->operation == RAYIMGUI_ROTATE  ? ImGuizmo::ROTATE
@@ -1073,6 +1397,17 @@ static int32_t gizmo(uint64_t h, const rayimgui_gizmo_v1* g, rayimgui_item_v1* o
     bool valid = true;
     try {
       matrix(edited);
+      if (scaling) {
+        if (changed && (active || before)) {
+          recoverable_scale(before ? s.gizmo_start : original, edited);
+          matrix(edited);
+        } else {
+          // The unit-scale proxy is private: idle/click-only frames return the
+          // consumer matrix unchanged, and cancellation keeps its real baseline.
+          std::memcpy(edited, original, sizeof(edited));
+        }
+        changed = std::memcmp(edited, original, sizeof(edited)) != 0;
+      }
     } catch (const Failure&) {
       valid = false;
     }
@@ -1118,28 +1453,44 @@ static int32_t viewport(uint64_t h, rayimgui_viewport_v1* out, rayimgui_error_v1
     *out = s.viewport;
   });
 }
-// Route movement input only to the visible viewport that owns it. Text editing,
-// other active widgets, popups, and gizmo drags take precedence over navigation.
-static int32_t input(uint64_t h, rayimgui_input_v1* out, rayimgui_error_v1* e) {
+// Share keyboard ownership checks between viewport navigation and panel shortcuts.
+// Panel queries never expose mouse input or require an image viewport.
+static int32_t read_input(uint64_t h, rayimgui_input_v1* out, rayimgui_error_v1* e,
+                          bool keyboard_only) {
   return boundary(e, [&] {
     auto& s = session(h, 1);
     structure(out);
     auto* window = ImGui::GetCurrentWindow();
-    require(s.has_viewport && window->ID == s.viewport_window && !window->SkipItems,
-            RAYIMGUI_PHASE,
-            "Read input in the window containing the visible image");
+    if (keyboard_only) {
+      const bool in_window =
+          std::any_of(s.scopes.begin(), s.scopes.end(), [](const Scope& scope) {
+            return scope.kind == RAYIMGUI_WINDOW_BEGIN;
+          });
+      require(in_window && !window->SkipItems,
+              RAYIMGUI_PHASE,
+              "Read window input inside a visible window");
+    } else {
+      require(s.has_viewport && window->ID == s.viewport_window && !window->SkipItems,
+              RAYIMGUI_PHASE,
+              "Read input in the window containing the visible image");
+    }
     *out = {};
     out->struct_size = sizeof(*out);
     auto& io = ImGui::GetIO();
     bool other_active = GImGui->ActiveId && GImGui->ActiveId != window->MoveId;
     bool blocked =
         other_active || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) ||
-        s.viewport.gizmo_active || s.viewport.gizmo_hovered || !s.backend->focused();
+        s.viewport.gizmo_active || (!keyboard_only && s.viewport.gizmo_hovered) ||
+        !s.backend->focused();
     out->keyboard_available =
         !blocked && !io.WantTextInput &&
         ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-    out->mouse_available =
-        !blocked && s.viewport.inside && !s.viewport.widget_owns_mouse;
+    if (!keyboard_only) {
+      s.viewport_input_queried = true;
+      s.viewport_keyboard_available = out->keyboard_available;
+    }
+    out->mouse_available = !keyboard_only && !blocked && s.viewport.inside &&
+                           !s.viewport.widget_owns_mouse;
     out->modifiers = (io.KeyShift ? RAYIMGUI_SHIFT : 0) |
                      (io.KeyCtrl ? RAYIMGUI_CTRL : 0) | (io.KeyAlt ? RAYIMGUI_ALT : 0) |
                      (io.KeySuper ? RAYIMGUI_SUPER : 0);
@@ -1188,6 +1539,15 @@ static int32_t input(uint64_t h, rayimgui_input_v1* out, rayimgui_error_v1* e) {
     }
   });
 }
+// The original input entry point retains its visible-image contract.
+static int32_t input(uint64_t h, rayimgui_input_v1* out, rayimgui_error_v1* e) {
+  return read_input(h, out, e, false);
+}
+
+static int32_t window_input(uint64_t h, rayimgui_input_v1* out, rayimgui_error_v1* e) {
+  return read_input(h, out, e, true);
+}
+
 // Copy small edit notifications into a bounded queue. Consumers drain the queue
 // while idle, where they can safely apply changes outside the draw callback.
 static int32_t event_push(uint64_t h, const rayimgui_event_v1* event,
@@ -1244,7 +1604,8 @@ const rayimgui_api_v1* api() {
       viewport,
       event_push,
       event_poll,
-      input};
+      input,
+      window_input};
   return &table;
 }
 }

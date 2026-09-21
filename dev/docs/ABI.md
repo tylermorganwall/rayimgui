@@ -1,4 +1,108 @@
-# rayimgui native protocol (development 1.5)
+# rayimgui native protocol (development 1.12)
+
+## Scale interaction
+
+Scale handles use a unit-basis proxy and map each drag from its original object
+transform. Scales below one retain usable sensitivity when dragged larger.
+Shrinking stops at a magnitude of 0.001 per axis, or the starting magnitude if
+the consumer supplied a smaller value. Uniform scaling preserves proportions
+and stops when its smallest axis reaches that limit. Idle and click-only frames
+preserve the caller matrix; cancellation restores the full gesture baseline.
+The proxy never replaces the returned object matrix.
+
+## Tab bars (ABI 1.12)
+
+Pair `RAYIMGUI_TAB_BAR_BEGIN` with `RAYIMGUI_TAB_BAR_END`. Submit tabs inside a
+visible bar, pairing each `RAYIMGUI_TAB_BEGIN` with `RAYIMGUI_TAB_END`. Submit a
+tab's contents only when its BEGIN returns VISIBLE; always submit its END.
+The provider calls the underlying End operation only for active scopes.
+
+Stable widget IDs preserve the selected tab across frames. The first tab is
+selected initially. Tab selection is presentation state and does not report
+CHANGED/COMMIT. Check `header.abi_minor >= 12`; no table-layout change.
+
+## Item context menus (ABI 1.11)
+
+Submit `RAYIMGUI_CONTEXT_BEGIN` immediately after the item that owns the menu.
+Use a stable, unique widget ID. The menu opens on right-click release without
+activating that item. Submit `MENU_ITEM` widgets only when BEGIN returns VISIBLE,
+and always pair it with `RAYIMGUI_CONTEXT_END`, including when hidden.
+
+Disabled and clipped items cannot open a new context menu. Menu-item activation
+returns CHANGED/COMMIT and closes the menu. Open menus suppress keyboard input
+to the surrounding panel. Check `header.abi_minor >= 11`; no table-layout change.
+
+## Panel keyboard input (ABI 1.10)
+
+`window_input(session, &state, &error)` reads keyboard input in the current
+visible window, including focus held by one of its children. Call it during the
+draw callback after submitting that panel's widgets. It does not require an
+image and always returns zero mouse availability and button masks.
+
+Text editing, active widgets, popups, active gizmos, and loss of native window
+focus suppress keyboard input. Consumers choose which keys act as shortcuts;
+commands remain queued until their normal safe checkpoint.
+
+This function is appended after `input`. Check `header.abi_minor >= 10`,
+`RAYIMGUI_CAP_INPUT`, and table size through `RAYIMGUI_MEMBER_SIZE(window_input)`.
+The original viewport-only `input` contract is unchanged.
+
+## Paths and validation (ABI 1.9)
+
+`RAYIMGUI_FILE_PICKER` combines an editable path and Browse button. Supply the
+same bounded `text`/`text_capacity` buffer as `INPUT_TEXT`, and a stable ID.
+The modal browser returns an absolute UTF-8 path only on Open/double-click;
+cancelling preserves the input. Directory navigation, refresh and hidden-file
+visibility are available. The provider retains no caller buffer. Typed changes
+return normal input flags; choosing a file returns `CHANGED | COMMIT`.
+
+After an input, submit `TOOLTIP` with `RAYIMGUI_TOOLTIP_ERROR` and a nonempty
+message to tint its row red and show that message on hover. This decoration
+preserves layout and input ownership. Consumers own validation and decide which
+values to commit. `INT`/`DOUBLE` also accept `RAYIMGUI_VALIDATE_NUMBER` with a
+writable diagnostic buffer in `text`/`text_capacity`. Incomplete numeric text
+returns `INPUT_INVALID`, a diagnostic, and preserves the previous numeric value;
+it does not return `CHANGED`. Range validation remains with the consumer.
+Check `header.abi_minor >= 9`; structures remain unchanged.
+
+## Escape to close (ABI 1.8)
+
+Open with `RAYIMGUI_ESCAPE_CLOSE` to make Escape request a session close from
+any panel while the native window is focused. Active text fields, popups and
+gizmos do not suppress it. `step.close_requested` remains set after the key is
+released. The consumer must finish any outstanding work and call `close` through
+its normal cleanup path; the provider never destroys a session during a frame.
+Consumers without this flag keep the usual widget cancellation behavior.
+Check `header.abi_minor >= 8`; no structure or function-table layout changes.
+
+## Application history shortcuts (ABI 1.7)
+
+Open with `RAYIMGUI_HISTORY_SHORTCUTS` to receive `RAYIMGUI_COMMAND_UNDO` for
+Control/Command-Z and `RAYIMGUI_COMMAND_REDO` for Control/Command-Shift-Z.
+Drain `event_poll` outside callbacks. Events have `phase = COMMIT`, zero
+`application_id`/`count`, and are generated once per press from any panel.
+They are suppressed while text entry, another active widget, a popup, or a
+gizmo owns input, and when the native window is unfocused. The consumer owns
+history and safely applies the requested scene changes. Existing consumers
+receive no new events unless they opt in. Check `header.abi_minor >= 7`.
+
+## Thumbnail panels (ABI 1.6)
+
+`RAYIMGUI_DOCK_BOTTOM` initially docks a window in a full-width strip below the
+three-column workspace. The strip is created only if requested, including when
+added after other windows. Its divider and tab remain movable.
+
+`RAYIMGUI_IMAGE_BUTTON` uses a texture, stable `id`, caption in `label`, and
+positive `width`/`height` for the image box. It preserves aspect ratio with
+letterboxing and adds a caption below. `RAYIMGUI_IMAGE_SELECTED` highlights the
+border. Clicks return `CHANGED`; ordinary disabled scopes and clipping apply.
+It never registers or changes the image viewport used by input and gizmos.
+`RAYIMGUI_CHILD_HORIZONTAL_SCROLL` enables a horizontal scrollbar on a child
+window, for rows of image buttons separated by `RAYIMGUI_SAME_LINE`.
+Positive `width` also sets the input width of `DOUBLE` and `COMBO` widgets,
+allowing compact control rows. Texture ownership and destruction follow the
+existing texture API.
+Check `header.abi_minor >= 6`; no structure or function-table layout changes.
 
 ## Angle controls (ABI 1.5)
 
@@ -53,6 +157,12 @@ visible image and its optional gizmo, in that image's window. Initialize
 borrows nothing after return, and never calls R. Calls in another phase/window,
 or without a visible image, return `RAYIMGUI_PHASE`; malformed outputs return
 `RAYIMGUI_INVALID`. Normal session/thread/error rules apply.
+
+Reading viewport `input()` enables a blue focus border when that viewport owns
+navigation or transform input. It is drawn after consumer callbacks, using the
+final input/gizmo state, without creating input items, altering viewport geometry,
+or modifying uploaded image pixels. Panel-only `window_input()` queries do not
+enable the border.
 
 Keys are stable provider enums represented by `RAYIMGUI_KEY_BIT(key)` masks.
 `keys_down` reports held keys; `keys_pressed` reports the initial press;

@@ -264,7 +264,7 @@ make <- c(
   "$(OBJECTS): build_config.h rayimgui_config.h",
   "provider.o r_api.o demo.o core_tests.o: ../inst/include/rayimgui/rayimgui_api.h internal.h",
   "demo.o core_tests.o: editor_client.h",
-  "provider.o: angle_widget.h",
+  "provider.o: angle_widget.h file_picker.h",
   "cocoa_host.o: cocoa_host.m",
   "\t$(OBJC) $(ALL_CPPFLAGS) $(OBJCFLAGS) $(CPICFLAGS) $(C_VISIBILITY) -c $< -o $@",
   "vendor/imgui/%.o: vendor/imgui/%.cpp vendor/imgui/imgui.h vendor/imgui/imgui_internal.h",

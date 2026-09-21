@@ -1,3 +1,51 @@
+# rayimgui 0.0.18
+
+* Show a blue border when an image viewport owns navigation or transform input.
+  The border does not capture input or change image pixels. No ABI change.
+
+# rayimgui 0.0.17
+
+* Add tab bars and tabs to the native widget protocol (ABI 1.12), with stable
+  selection and paired scopes for hidden and visible tab contents.
+
+# rayimgui 0.0.16
+
+* Add item context menus with paired Begin/End widgets (ABI 1.11). Right-click
+  menus preserve the underlying item's normal selection behavior.
+
+# rayimgui 0.0.15
+
+* Add keyboard input scoped to a visible panel and its children (ABI 1.10).
+  Consumers can handle panel shortcuts while text fields, active widgets,
+  popups and unfocused windows retain their keyboard ownership.
+
+# rayimgui 0.0.14
+
+* Keep nearly flat objects recoverable with the scale gizmo. Scale drags use
+  stable handle directions, a positive lower limit and usable sensitivity near
+  zero; the center handle preserves proportions. No ABI change.
+
+# rayimgui 0.0.13
+
+* Add an editable path/file-picker widget and red input diagnostics with hover
+  messages (ABI 1.9). File browsing works within the GUI on each native backend.
+
+# rayimgui 0.0.12
+
+* Add an opt-in Escape-to-close session flag (ABI 1.8). The shortcut works from
+  every focused panel, including active text fields, popups and transform drags.
+
+# rayimgui 0.0.11
+
+* Add opt-in application undo/redo shortcut events (ABI 1.7) for Control/Command-Z
+  and Control/Command-Shift-Z. Active text fields retain their native text history.
+
+# rayimgui 0.0.10
+
+* Add an optional bottom docking slot, horizontal child scrolling, and
+  captioned image buttons with selection highlighting (ABI 1.6). Image buttons
+  preserve the main viewport and its input state.
+
 # rayimgui 0.0.9
 
 * Add a generic angle widget (ABI 1.5): a draggable quarter arc or full circle
