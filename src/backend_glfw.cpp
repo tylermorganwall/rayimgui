@@ -1,9 +1,12 @@
 #include "internal.h"
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
+#include "glfw_runtime.h"
 #include "backends/imgui_impl_opengl3.h"
 #include "renderer_diagnostics.h"
 #ifdef __APPLE__
+// This backend deliberately targets Apple's OpenGL 3.2 core profile.
+#ifndef GL_SILENCE_DEPRECATION
+#define GL_SILENCE_DEPRECATION
+#endif
 #include <OpenGL/gl3.h>
 #include <pthread.h>
 extern "C" int rayimgui_cocoa_prepare(void);
@@ -34,7 +37,7 @@ extern "C" void rayimgui_cocoa_restore(void);
 
 static thread_local char renderer_message[1024];
 rayimgui_gl_proc rayimgui_gl_get_proc(const char* name) noexcept {
-  return glfwGetProcAddress(name);
+  return rayimgui::glfw->glfwGetProcAddress(name);
 }
 
 void rayimgui_renderer_diagnostic(const char* format, ...) noexcept {
@@ -58,7 +61,7 @@ class Glfw final : public Backend {
   size_t count = 0;
   bool overflow = false;
   static Glfw* self(GLFWwindow* w) noexcept {
-    return static_cast<Glfw*>(glfwGetWindowUserPointer(w));
+    return static_cast<Glfw*>(glfw->glfwGetWindowUserPointer(w));
   }
   void push(Input input) noexcept {
     if (count < inputs.size()) {
@@ -188,8 +191,8 @@ class Glfw final : public Backend {
   }
   void enter_context() {
     if (!context_entered) {
-      previous = glfwGetCurrentContext();
-      glfwMakeContextCurrent(window);
+      previous = glfw->glfwGetCurrentContext();
+      glfw->glfwMakeContextCurrent(window);
       context_entered = true;
     }
   }
@@ -216,15 +219,13 @@ public:
     require(pthread_main_np() != 0,
             RAYIMGUI_WRONG_THREAD,
             "Cocoa requires R to execute on the process main thread");
-    glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
-    glfwInitHint(GLFW_COCOA_MENUBAR, GLFW_FALSE);
-    glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_COCOA);
+    const int platform = GLFW_PLATFORM_COCOA;
 #elif defined(_WIN32)
-    glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_WIN32);
+    const int platform = GLFW_PLATFORM_WIN32;
 #else
-    glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
+    const int platform = GLFW_PLATFORM_X11;
 #endif
-    require(glfwInit() == GLFW_TRUE,
+    require(glfw->acquire(platform) == GLFW_TRUE,
             RAYIMGUI_BACKEND_INIT,
             "GLFW could not initialize the native display");
     initialized = true;
@@ -235,21 +236,23 @@ public:
               "Cocoa could not enable native window activation");
     }
 #endif
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
-    glfwWindowHint(GLFW_VISIBLE, hidden ? GLFW_FALSE : GLFW_TRUE);
-    glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
-    window = glfwCreateWindow(static_cast<int>(width),
+    glfw->glfwDefaultWindowHints();
+    glfw->glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfw->glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
+    glfw->glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfw->glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+    glfw->glfwWindowHint(GLFW_VISIBLE, hidden ? GLFW_FALSE : GLFW_TRUE);
+    glfw->glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_FALSE);
+    window = glfw->glfwCreateWindow(static_cast<int>(width),
                               static_cast<int>(height),
                               title.c_str(),
                               nullptr,
                               nullptr);
+    glfw->glfwDefaultWindowHints();
     require(window, RAYIMGUI_BACKEND_INIT, "GLFW could not create an OpenGL 3.2 window");
     enter_context();
     // Host controls pacing; swap cannot block indefinitely on display sync.
-    glfwSwapInterval(0);
+    glfw->glfwSwapInterval(0);
     renderer =
         ImGui_ImplOpenGL3_Init(take_failure(4) ? "#version 999" : "#version 150");
     require(renderer,
@@ -260,16 +263,16 @@ public:
             RAYIMGUI_BACKEND_INIT,
             renderer_message[0] ? renderer_message
                                 : "OpenGL3 device object creation failed");
-    glfwSetWindowUserPointer(window, this);
-    glfwSetKeyCallback(window, key);
+    glfw->glfwSetWindowUserPointer(window, this);
+    glfw->glfwSetKeyCallback(window, key);
 #ifndef __APPLE__
-    glfwSetCharCallback(window, character);
+    glfw->glfwSetCharCallback(window, character);
 #endif
-    glfwSetMouseButtonCallback(window, button);
-    glfwSetScrollCallback(window, scroll);
-    glfwSetWindowFocusCallback(window, focus);
-    glfwSetCursorPosCallback(window, cursor);
-    glfwSetCursorEnterCallback(window, enter);
+    glfw->glfwSetMouseButtonCallback(window, button);
+    glfw->glfwSetScrollCallback(window, scroll);
+    glfw->glfwSetWindowFocusCallback(window, focus);
+    glfw->glfwSetCursorPosCallback(window, cursor);
+    glfw->glfwSetCursorEnterCallback(window, enter);
     ImGui::GetIO().BackendPlatformName = "rayimgui_glfw_queue";
     ImGui::GetIO().ConfigMacOSXBehaviors =
 #ifdef __APPLE__
@@ -285,9 +288,9 @@ public:
     // Cocoa's text system (including press-and-hold accents) belongs only
     // to text editors. Movement keys still reach the key callback.
 #ifdef __APPLE__
-    glfwSetCharCallback(window, ImGui::GetIO().WantTextInput ? character : nullptr);
+    glfw->glfwSetCharCallback(window, ImGui::GetIO().WantTextInput ? character : nullptr);
 #endif
-    glfwPollEvents();
+    glfw->glfwPollEvents();
     require(!overflow,
             RAYIMGUI_LIMIT,
             "Native input queue overflow; close and reopen the session");
@@ -345,11 +348,11 @@ public:
     // Polling also catches a release outside the window and focus changes.
     for (int b = 0; b < 5; ++b) {
       io.AddMouseButtonEvent(b,
-                             focused() && glfwGetMouseButton(window, b) == GLFW_PRESS);
+                             focused() && glfw->glfwGetMouseButton(window, b) == GLFW_PRESS);
     }
     int w, h, fw, fh;
-    glfwGetWindowSize(window, &w, &h);
-    glfwGetFramebufferSize(window, &fw, &fh);
+    glfw->glfwGetWindowSize(window, &w, &h);
+    glfw->glfwGetFramebufferSize(window, &fw, &fh);
     io.DisplaySize = ImVec2(static_cast<float>(w), static_cast<float>(h));
     io.DisplayFramebufferScale =
         ImVec2(w ? static_cast<float>(fw) / w : 1, h ? static_cast<float>(fh) / h : 1);
@@ -357,7 +360,7 @@ public:
   }
   void present() override {
     int w, h;
-    glfwGetFramebufferSize(window, &w, &h);
+    glfw->glfwGetFramebufferSize(window, &w, &h);
     if (w <= 0 || h <= 0) {
       return;
     }
@@ -367,20 +370,20 @@ public:
     glClear(GL_COLOR_BUFFER_BIT);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     require(glGetError() == GL_NO_ERROR, RAYIMGUI_INTERNAL, "OpenGL presentation failed");
-    glfwSwapBuffers(window);
+    glfw->glfwSwapBuffers(window);
   }
   void leave() noexcept override {
     if (context_entered) {
-      glfwMakeContextCurrent(previous);
+      glfw->glfwMakeContextCurrent(previous);
       previous = nullptr;
       context_entered = false;
     }
   }
   bool closing() const override {
-    return window && glfwWindowShouldClose(window);
+    return window && glfw->glfwWindowShouldClose(window);
   }
   bool focused() const override {
-    return window && glfwGetWindowAttrib(window, GLFW_FOCUSED);
+    return window && glfw->glfwGetWindowAttrib(window, GLFW_FOCUSED);
   }
   // Texture uploads temporarily borrow the GL context and pixel-unpack state.
   // Restore both so the host renderer can continue using its own settings.
@@ -445,11 +448,11 @@ public:
         renderer = false;
       }
       leave();
-      glfwDestroyWindow(window);
+      glfw->glfwDestroyWindow(window);
       window = nullptr;
     }
     if (initialized) {
-      glfwTerminate();
+      glfw->release();
       initialized = false;
     }
 #ifdef __APPLE__

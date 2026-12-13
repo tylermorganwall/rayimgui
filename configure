@@ -1,2 +1,2 @@
 #!/bin/sh
-exec "${R_HOME}/bin/Rscript" --vanilla ./configure.R "$@"
+exec "${R_HOME}/bin/Rscript" --vanilla ./tools/configure.R "$@"

@@ -1,3 +1,11 @@
+# rayimgui 0.0.18.9000
+
+## Other
+
+- Overall: The native editor uses the GLFW runtime provided by glfwr. Other
+  packages can share the same window system and keep their contexts open when
+  an editor session closes.
+
 # rayimgui 0.0.18
 
 * Show a blue border when an image viewport owns navigation or transform input.

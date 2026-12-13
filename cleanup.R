@@ -7,13 +7,8 @@ if (file.exists("src/build-products.txt")) {
 }
 # Objects for another previously selected backend can remain after a switch.
 # Enumerate only this package's known source inputs, never arbitrary *.o files.
-glfw_sources <- list.files(
-  "src/vendor/glfw/src",
-  pattern = "\\.[cm]$",
-  full.names = TRUE
-)
 known <- c(
-  sub("\\.[cm]$", ".o", glfw_sources),
+  "src/cocoa_host.o",
   "src/backend_glfw.o",
   "src/backend_none.o",
   "src/vendor/imgui/backends/imgui_impl_opengl3.o"

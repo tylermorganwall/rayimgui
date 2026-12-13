@@ -1,7 +1,7 @@
 # Package development
 
 This directory is excluded from source package builds. Run its R scripts from
-the repository root. Development dependencies are separate from package runtime
+the repository root after installing the sibling glfwr package. Development dependencies are separate from package runtime
 and installation dependencies:
 
 ```r
@@ -16,7 +16,6 @@ install.packages(c("jsonlite", "digest", "processx"))
 ```sh
 Rscript --vanilla dev/tools/verify-vendor.R
 Rscript --vanilla dev/tools/regenerate-loader.R
-Rscript --vanilla dev/tools/regenerate-mappings.R
 Rscript --vanilla dev/tools/sync-consumer.R --check
 Rscript --vanilla dev/tools/optional-consumer.R
 Rscript --vanilla dev/tools/sanitizers.R

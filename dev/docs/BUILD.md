@@ -1,6 +1,7 @@
 # Building and updating rayimgui
 
 ```
+R CMD INSTALL ../glfwr
 R CMD INSTALL --configure-args=--with-gui=auto .
 R CMD INSTALL --configure-args=--with-gui=glfw .
 R CMD INSTALL --configure-args=--with-gui=none .
@@ -13,30 +14,15 @@ to choose a build. A native build on a machine without a usable display is
 different from a none build. `capabilities(probe=FALSE)` never opens a display;
 `probe=TRUE` explicitly tests hidden window initialization and closes it.
 
-GLFW 3.4 source selection mirrors its pinned `src/CMakeLists.txt`: common and
-null-platform sources, the OS time/thread/module files, and Cocoa, Win32 or X11
-files. Linux adds its joystick/poll implementation. No CMake build, dependency
-download, submodule initialization or package-manager call occurs at install.
-The upstream CMake files are retained only as audit inputs. Native Wayland is
-disabled; configure reports detection separately from support.
+glfwr builds GLFW 3.4 and reports its compiled desktop platform. rayimgui
+uses that platform and probes for its own OpenGL headers. A null-only glfwr
+installation supports a headless rayimgui build. The glfwr namespace import
+keeps its registered function table available throughout rayimgui's lifetime.
 
-R compiles and links the shared object normally. Compiler commands are never
-split into a guessed executable name. User/site Makevars, PIC, architecture,
-SDK, deployment target and sanitizer flags flow through R's make variables;
-Objective-C uses OBJC and OBJCFLAGS. C++ uses R's standard C++17 default.
-Only GLFW C/Objective-C has NDEBUG explicitly selected (upstream release
-assertion behavior). No hard-coded R link flags, release optimization, native
-CPU flags, symbol stripping, or absolute runtime search paths are added.
-`C_VISIBILITY`/`CXX_VISIBILITY` hide implementation symbols; R's init entry is
-explicitly visible. Cocoa classes have private prefixed names.
-
-Configure reports system pkg-config versions before choosing bundled sources.
-Ordinary system ImGui builds do not attest this package's assertion, file,
-shell and layout configuration or an identically configured ImGuizmo; they
-cannot substitute for the private build. GLFW must supply the 3.4 platform API
-and an auditable release assertion configuration. The host's 3.3.2 static
-library fails the version test. Generic system libraries without that private
-build contract are rejected with a reason. OS frameworks remain dependencies.
+R compiles and links the rayimgui shared library with the selected compiler,
+architecture, SDK, user and site flags. The native editor links its renderer
+to OpenGL and its macOS host integration to Cocoa. All GLFW calls use the
+runtime table. See the glfwr README for the public API and provider build.
 
 ## macOS keyboard focus
 
@@ -54,8 +40,8 @@ Apple documents accessory and prohibited activation policies in its
 
 The repository file `dev/vendor/manifest.json` records exact commits, source URLs, archive
 and per-file SHA-256 values and patches. It is not a floating-branch build.
-Download its three archive URLs at maintenance time, naming the files
-`imgui.tar.gz`, `imguizmo.tar.gz`, and `glfw.tar.gz`, then run:
+Download its two archive URLs at maintenance time, naming the files
+`imgui.tar.gz` and `imguizmo.tar.gz`, then run:
 
 ```
 Rscript --vanilla dev/tools/vendor.R /path/to/archives
@@ -66,21 +52,18 @@ Rscript --vanilla dev/tools/sync-consumer.R --check
 
 Keep ImGui core and renderer backends in the same update. Retain primary
 licenses, stb notices, the embedded ProggyClean font notice and its original
-TTF, GLFW mapping notices, and Khronos/gl3w notices. Unrelated examples,
+TTF, and Khronos/gl3w notices. Unrelated examples,
 executables, screenshots, bindings and platform dependency trees are excluded.
 `dev/vendor/generator` contains the pinned upstream template and Khronos inputs.
 `dev/tools/regenerate-loader.R` ports the public-domain generator to R and verifies
 the generated loader byte for byte without network access. Font compression
 source and original TTF are retained. See `dev/README.md` for development-only
 R dependencies; package installation does not require them.
-`dev/tools/regenerate-mappings.R` reconstructs GLFW's generated mapping header
-from its template and normalized mapping rows extracted losslessly from the
-pinned source; it never queries a live controller database.
+glfwr maintains GLFW provenance, mapping inputs and Cocoa host patches.
 
-The ImGuizmo patch also fixes scale-handle picking and degenerate scale drags.
-The patches preserve an existing Cocoa delegate and host keyboard preferences,
-scope a key monitor to provider views, and turn shader failure into a returned
-initialization error with bounded diagnostics. The backend never calls a
+The ImGuizmo patch fixes scale-handle picking and degenerate scale drags.
+The renderer patch returns initialization errors with bounded diagnostics.
+The backend never calls a
 downstream callback from a destructor or OS callback. See ASSERTIONS.md.
 
 ## Developer gates
@@ -89,7 +72,7 @@ downstream callback from a destructor or OS callback. See ASSERTIONS.md.
 MAKEFLAGS=-j2 Rscript --vanilla dev/tools/optional-consumer.R
 RAYIMGUI_GUI=glfw MAKEFLAGS=-j2 Rscript --vanilla dev/tools/lifecycle-spike.R
 R CMD build .
-RAYIMGUI_GUI=none R CMD check --as-cran rayimgui_0.0.4.tar.gz
+RAYIMGUI_GUI=none R CMD check --as-cran rayimgui_*.tar.gz
 ```
 
 Native tests require explicit invocation, use finite frame counts, and close

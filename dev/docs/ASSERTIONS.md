@@ -13,7 +13,7 @@ The custom GLFW input callbacks only write POD data into a fixed queue.
 ImGui processing and possible assertions occur after polling returns. The
 upstream ImGui GLFW platform backend is retained as an audit reference, but
 is not compiled: its callbacks enter ImGui directly. The matching upstream
-OpenGL3 renderer is compiled. GLFW C/Objective-C sources use upstream NDEBUG
+OpenGL3 renderer is compiled. The glfwr provider compiles its GLFW sources with upstream NDEBUG
 release behavior; their assert() calls are not replaced by Rf_error or C++
 throws. GLFW's ordinary error returns remain active. No additional abort/exit
 calls were found in the selected GLFW sources. User inputs never reach

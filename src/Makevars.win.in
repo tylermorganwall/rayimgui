@@ -1,0 +1,6 @@
+PKG_CPPFLAGS = -I../inst/include -I. -Ivendor/imgui -Ivendor/imguizmo -DIMGUI_USER_CONFIG='"rayimgui_config.h"' @cppflags@
+PKG_CXXFLAGS = $(CXX_VISIBILITY)
+PKG_LIBS = @libs@
+OBJECTS = @objects@
+
+include objects.mk

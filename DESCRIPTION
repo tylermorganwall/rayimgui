@@ -5,18 +5,20 @@ Version: 0.0.18
 Authors@R: c(person("Tyler", "Morgan-Wall", email = "tylermw@gmail.com",
     role = c("aut", "cph", "cre"), comment = c(ORCID = "0000-0002-3131-3814")),
     person("Omar", "Cornut", role = c("ctb", "cph")),
-    person("Cedric", "Guillemet", role = c("ctb", "cph")),
-    person("GLFW contributors", role = c("ctb", "cph")))
+    person("Cedric", "Guillemet", role = c("ctb", "cph")))
 Description: Provides a native display and editor service through a versioned
-    C function table. Privately bundled 'Dear ImGui', 'ImGuizmo', and 'GLFW'
-    support image presentation, native controls, and transform editing.
+    'C' function table. 'Dear ImGui', 'ImGuizmo', and the shared 'GLFW'
+    library provided by 'glfwr' support image presentation, native controls,
+    and transform editing.
     A separate headless backend supports automated testing. Downstream
     packages can acquire the service at runtime without a link dependency.
 License: MIT + file LICENSE
 Copyright: file inst/COPYRIGHTS
 Encoding: UTF-8
 Depends: R (>= 4.3.0)
-SystemRequirements: OpenGL 3.2 (optional); on Linux, X11 development headers
-    including Xrandr, Xinerama, Xcursor, XInput and Xshape (optional)
+Imports: glfwr
+LinkingTo: glfwr
+Remotes: tylermorganwall/glfwr
+SystemRequirements: OpenGL 3.2 for the native editor (optional)
 NeedsCompilation: yes
 RoxygenNote: 8.0.0

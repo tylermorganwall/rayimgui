@@ -39,12 +39,18 @@ jobs:
       - name: Development script dependencies
         shell: Rscript {0}
         run: install.packages(c("jsonlite", "digest", "processx"))
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/glfwr
+          path: dev/glfwr
+      - name: Install shared GLFW provider
+        shell: bash
+        run: R CMD INSTALL --configure-args=--with-platform=native dev/glfwr
       - name: Vendor and copied protocol integrity
         shell: bash
         run: |
           Rscript --vanilla dev/tools/verify-vendor.R
           Rscript --vanilla dev/tools/regenerate-loader.R
-          Rscript --vanilla dev/tools/regenerate-mappings.R
           Rscript --vanilla dev/tools/sync-consumer.R --check
       - name: Independent optional consumer (separate R processes)
         shell: bash
@@ -53,14 +59,14 @@ jobs:
         shell: bash
         run: |
           R CMD build .
-          R CMD check --as-cran rayimgui_0.0.9.tar.gz
+          R CMD check --as-cran rayimgui_*.tar.gz
       - name: Native backend compilation and headless core
         shell: bash
         env:
           RAYIMGUI_GUI: glfw
         run: |
           mkdir -p native-library
-          R CMD INSTALL --preclean --library=native-library rayimgui_0.0.9.tar.gz
+          R CMD INSTALL --preclean --library=native-library rayimgui_*.tar.gz
           R_LIBS=native-library Rscript --vanilla tests/core.R
       - name: Native build without a display is classified as unavailable
         if: runner.os == 'Linux'
@@ -69,7 +75,9 @@ jobs:
       - name: Linux virtual-display native lifecycle (not other host frontends)
         if: runner.os == 'Linux'
         shell: bash
-        run: xvfb-run -a env R_LIBS=native-library Rscript --vanilla dev/tools/native-smoke.R
+        run: |
+          xvfb-run -a env R_LIBS=native-library Rscript --vanilla dev/tools/native-smoke.R
+          xvfb-run -a env R_LIBS=native-library Rscript --vanilla dev/tools/lifecycle-spike.R
       - name: Address and undefined-behavior sanitizers
         if: runner.os == 'Linux' && matrix.compiler == 'clang'
         shell: bash

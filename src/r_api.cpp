@@ -5,7 +5,14 @@
 #include <R_ext/Visibility.h>
 #include <R_ext/Utils.h>
 #include "internal.h"
+#include "glfw_runtime.h"
+#include <glfwr/glfwr_r.h>
+#include <cstdio>
 #include <cstring>
+
+namespace rayimgui {
+const glfwr_api_v1* glfw = nullptr;
+}
 
 extern "C" {
 static const rayimgui_api_v1* get_api_v1(uint32_t major) {
@@ -75,7 +82,14 @@ static SEXP info(void) {
   SET_VECTOR_ELT(result, 7, Rf_ScalarLogical(0));
   SET_VECTOR_ELT(result, 8, Rf_mkString("1.91.9b-docking"));
   SET_VECTOR_ELT(result, 9, Rf_mkString("2310acda820d7383d4c4884b7945ada92cd16a47"));
-  SET_VECTOR_ELT(result, 10, Rf_mkString("3.4"));
+  int major, minor, patch;
+  char version[48];
+  rayimgui::glfw->glfwGetVersion(&major, &minor, &patch);
+  if (patch)
+    std::snprintf(version, sizeof(version), "%d.%d.%d", major, minor, patch);
+  else
+    std::snprintf(version, sizeof(version), "%d.%d", major, minor);
+  SET_VECTOR_ELT(result, 10, Rf_mkString(version));
   SET_VECTOR_ELT(result, 11, Rf_mkString(RAYIMGUI_CONFIGURE_CHOICE));
   SET_VECTOR_ELT(result, 12, Rf_ScalarLogical(0));
   UNPROTECT(2);
@@ -226,6 +240,7 @@ void attribute_visible R_init_rayimgui(DllInfo* dll) {
       {"rayimgui_test_core", (DL_FUNC)&test_core, 0},
       {"rayimgui_test_native", (DL_FUNC)&test_native, 0},
       {nullptr, nullptr, 0}};
+  rayimgui::glfw = glfwr_api_get_v1();
   rayimgui::initialize();
   R_registerRoutines(dll, nullptr, methods, nullptr, nullptr);
   R_useDynamicSymbols(dll, FALSE);

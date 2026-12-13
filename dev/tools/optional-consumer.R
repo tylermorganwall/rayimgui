@@ -51,7 +51,7 @@ inputs <- c(
   "NAMESPACE",
   "configure",
   "configure.win",
-  "configure.R",
+  "tools",
   "cleanup",
   "cleanup.win",
   "cleanup.R",

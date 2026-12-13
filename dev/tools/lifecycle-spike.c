@@ -1,58 +1,55 @@
-/* R-loaded lifecycle proof, before the public ABI or editor controls. */
-#include <R.h>
+#define R_NO_REMAP
 #include <Rinternals.h>
-#include <R_ext/Rdynload.h>
 #include <R_ext/Visibility.h>
-#define GLFW_INCLUDE_NONE
-#include <GLFW/glfw3.h>
-#ifdef __APPLE__
-#include <pthread.h>
-#endif
+#include <glfwr/glfwr_r.h>
+#include <rayimgui/rayimgui_api.h>
+
 static SEXP spike(void) {
-  int pass;
-#ifdef __APPLE__
-  if (!pthread_main_np()) {
-    Rf_error("Cocoa requires the process main thread");
-  }
-  glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
-  glfwInitHint(GLFW_COCOA_MENUBAR, GLFW_FALSE);
-  glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_COCOA);
-#endif
-  for (pass = 0; pass < 2; ++pass) {
-    if (!glfwInit()) {
-      Rf_error("GLFW initialization failed");
+    const glfwr_api_v1* glfw = glfwr_api_get_v1();
+    rayimgui_get_api_v1_fn getter = (rayimgui_get_api_v1_fn)
+        R_GetCCallable("rayimgui", "rayimgui_get_api_v1");
+    const rayimgui_api_v1* editor = getter(1);
+    if (!glfw->acquire(GLFW_ANY_PLATFORM)) Rf_error("Host GLFW initialization failed");
+
+    glfw->glfwDefaultWindowHints();
+    glfw->glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    GLFWwindow* host = glfw->glfwCreateWindow(160, 120, "host", NULL, NULL);
+    glfw->glfwDefaultWindowHints();
+    if (!host) {
+        glfw->release();
+        Rf_error("Host window creation failed");
     }
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
-    GLFWwindow* window =
-        glfwCreateWindow(640, 400, "rayimgui lifecycle test", NULL, NULL);
-    if (!window) {
-      glfwTerminate();
-      Rf_error("Native window creation failed");
+    GLFWwindow* previous = glfw->glfwGetCurrentContext();
+    glfw->glfwMakeContextCurrent(host);
+    char message[512] = "";
+    rayimgui_error_v1 error = {sizeof(error), 0, message, sizeof(message)};
+    rayimgui_session_desc_v1 desc = {sizeof(desc), RAYIMGUI_HIDDEN, "editor", 6, 160, 120};
+    int ok = 1;
+    for (int pass = 0; pass < 2 && ok; ++pass) {
+        rayimgui_session_handle session = 0;
+        rayimgui_step_v1 step = {sizeof(step)};
+        ok = editor->open(&desc, &session, &error) == RAYIMGUI_OK;
+        if (ok) {
+            ok = glfw->glfwGetCurrentContext() == host &&
+                 editor->step(session, &step, &error) == RAYIMGUI_OK &&
+                 glfw->glfwGetCurrentContext() == host;
+            if (editor->close(&session, &error) != RAYIMGUI_OK) ok = 0;
+        }
+        ok = ok && glfw->glfwGetCurrentContext() == host;
     }
-    GLFWwindow* previous = glfwGetCurrentContext();
-    glfwMakeContextCurrent(window);
-    double end = glfwGetTime() + 0.3;
-    while (glfwGetTime() < end && !glfwWindowShouldClose(window)) {
-      glfwPollEvents();
-      glfwSwapBuffers(window);
-      glfwWaitEventsTimeout(0.01);
+    if (glfw->glfwGetCurrentContext() == host) {
+        glfw->glfwSwapBuffers(host);
+        glfw->glfwMakeContextCurrent(previous);
+        glfw->glfwDestroyWindow(host);
     }
-    glfwSetWindowSize(window, 720, 450);
-    glfwPollEvents();
-    glfwMakeContextCurrent(previous);
-    glfwDestroyWindow(window);
-    glfwTerminate();
-  }
-  return Rf_ScalarLogical(1);
+    glfw->release();
+    if (!ok) Rf_error("Shared GLFW window or context failed: %s", message);
+    return Rf_ScalarLogical(1);
 }
 
 void attribute_visible R_init_spike(DllInfo* dll) {
-  static const R_CallMethodDef methods[] = {{"spike", (DL_FUNC)&spike, 0},
-                                            {NULL, NULL, 0}};
-  R_registerRoutines(dll, NULL, methods, NULL, NULL);
-  R_useDynamicSymbols(dll, FALSE);
-  R_forceSymbols(dll, TRUE);
+    static const R_CallMethodDef methods[] = {{"spike", (DL_FUNC)&spike, 0}, {NULL, NULL, 0}};
+    R_registerRoutines(dll, NULL, methods, NULL, NULL);
+    R_useDynamicSymbols(dll, FALSE);
+    R_forceSymbols(dll, TRUE);
 }
