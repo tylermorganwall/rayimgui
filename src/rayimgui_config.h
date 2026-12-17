@@ -1,7 +1,7 @@
 #ifndef RAYIMGUI_CONFIG_H
 #define RAYIMGUI_CONFIG_H
 // These failures stay inside provider C++ boundaries, never OS callbacks.
-void rayimgui_assert_failed(const char* expression, const char* file, int line);
+[[noreturn]] void rayimgui_assert_failed(const char* expression, const char* file, int line);
 #define IM_ASSERT(expr)                                                                \
   ((expr) ? (void)0 : rayimgui_assert_failed(#expr, __FILE__, __LINE__))
 #define IMGUI_DISABLE_FILE_FUNCTIONS

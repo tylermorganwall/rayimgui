@@ -1,6 +1,14 @@
 #ifndef RAYIMGUI_FILE_PICKER_H
 #define RAYIMGUI_FILE_PICKER_H
 
+static std::filesystem::path picker_path(const std::string& bytes) {
+#ifdef __cpp_char8_t
+  return std::filesystem::path(std::u8string(bytes.begin(), bytes.end()));
+#else
+  return std::filesystem::u8path(bytes);
+#endif
+}
+
 // Directory contents are cached while the dialog is open. Only navigation or
 // Refresh touches the filesystem; ordinary GUI frames just draw these entries.
 static void load_directory(FilePickerState& state, std::filesystem::path directory) {
@@ -56,10 +64,10 @@ static uint32_t file_picker(Session& session, rayimgui_widget_v1& w,
   // A tooltip/validation decoration must refer to the path row, not a popup item.
   const auto row = GImGui->LastItemData;
   if (browse) {
-    std::filesystem::path path = std::filesystem::u8path(w.text);
+    std::filesystem::path path = picker_path(w.text);
     if (w.text[0] == '~' && (w.text[1] == '/' || w.text[1] == '\0')) {
       if (const char* home = std::getenv("HOME")) {
-        path = std::filesystem::u8path(home) / (w.text[1] ? w.text + 2 : "");
+        path = picker_path(home) / picker_path(w.text[1] ? w.text + 2 : "");
       }
     }
     std::error_code error;
@@ -82,14 +90,14 @@ static uint32_t file_picker(Session& session, rayimgui_widget_v1& w,
                                            ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
     if (ImGui::Button("Go") || navigate) {
-      load_directory(state, std::filesystem::u8path(state.location));
+      load_directory(state, picker_path(state.location));
     }
     if (ImGui::Button("Up")) {
-      load_directory(state, std::filesystem::u8path(state.directory).parent_path());
+      load_directory(state, picker_path(state.directory).parent_path());
     }
     ImGui::SameLine();
     if (ImGui::Button("Refresh")) {
-      load_directory(state, std::filesystem::u8path(state.directory));
+      load_directory(state, picker_path(state.directory));
     }
     ImGui::SameLine();
     ImGui::Checkbox("Show hidden files", &state.show_hidden);
@@ -129,8 +137,8 @@ static uint32_t file_picker(Session& session, rayimgui_widget_v1& w,
     ImGui::EndChild();
     if (!next_directory.empty()) {
       load_directory(state,
-                     std::filesystem::u8path(state.directory) /
-                         std::filesystem::u8path(next_directory));
+                     picker_path(state.directory) /
+                         picker_path(next_directory));
     }
     ImGui::TextUnformatted(state.selected.empty() ? "Select a file"
                                                   : state.selected.c_str());
@@ -142,8 +150,8 @@ static uint32_t file_picker(Session& session, rayimgui_widget_v1& w,
       ImGui::CloseCurrentPopup();
     }
     if (choose) {
-      const auto path = std::filesystem::u8path(state.directory) /
-                        std::filesystem::u8path(state.selected);
+      const auto path = picker_path(state.directory) /
+                        picker_path(state.selected);
       std::error_code error;
       const auto utf8 = path.u8string();
       if (!std::filesystem::is_regular_file(path, error)) {

@@ -14,7 +14,7 @@ run <- function(args) {
 }
 script <- function(code) {
   file <- file.path(work, "case.R")
-  writeLines(c(paste0(".libPaths(", deparse(lib), ")"), code), file)
+  writeLines(c(paste0(".libPaths(c(", deparse(lib), ", .libPaths()))"), code), file)
   status <- system2(rs, c("--vanilla", shQuote(file)))
   if (status != 0L) stop("Consumer proof failed")
 }

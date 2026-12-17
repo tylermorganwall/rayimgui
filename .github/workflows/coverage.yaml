@@ -31,6 +31,12 @@ jobs:
           use-public-rspm: true
           extra-repositories: https://tylermorganwall.r-universe.dev
 
+      - name: Install OpenGL and X11 headers before building glfwr
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev
+
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: github::r-lib/covr@97f4b1e0fdd9c4a68f7bf93ea9343bc3e42490ce, any::htmltools, github::tylermorganwall/glfwr
