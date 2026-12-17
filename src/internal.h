@@ -2,15 +2,7 @@
 #define RAYIMGUI_INTERNAL_H
 #include "rayimgui/rayimgui_api.h"
 #include "build_config.h"
-// Keep the vendor diagnostic settings local to Dear ImGui.
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic push
-#endif
 #include "imgui.h"
-#include "imgui_internal.h"
-#if defined(__GNUC__) && !defined(__clang__)
-#pragma GCC diagnostic pop
-#endif
 #include <chrono>
 #include <memory>
 #include <string>

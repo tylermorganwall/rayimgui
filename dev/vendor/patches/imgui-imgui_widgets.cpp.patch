@@ -46,3 +46,30 @@
  #endif
  
  //-------------------------------------------------------------------------
+@@ -4172,7 +4142,7 @@
+ // We added an extra indirection where 'Stb' is heap-allocated, in order facilitate the work of bindings generators.
+ ImGuiInputTextState::ImGuiInputTextState()
+ {
+-    memset(this, 0, sizeof(*this));
++    memset(static_cast<void*>(this), 0, sizeof(*this));
+     Stb = IM_NEW(ImStbTexteditState);
+     memset(Stb, 0, sizeof(*Stb));
+ }
+@@ -6374,7 +6344,7 @@
+                 g.ColorEditOptions = (g.ColorEditOptions & ~ImGuiColorEditFlags_PickerMask_) | (picker_flags & ImGuiColorEditFlags_PickerMask_);
+             SetCursorScreenPos(backup_pos);
+             ImVec4 previewing_ref_col;
+-            memcpy(&previewing_ref_col, ref_col, sizeof(float) * ((picker_flags & ImGuiColorEditFlags_NoAlpha) ? 3 : 4));
++            memcpy(static_cast<void*>(&previewing_ref_col), ref_col, sizeof(float) * ((picker_flags & ImGuiColorEditFlags_NoAlpha) ? 3 : 4));
+             ColorPicker4("##previewing_picker", &previewing_ref_col.x, picker_flags);
+             PopID();
+         }
+@@ -9241,7 +9211,7 @@
+ 
+ ImGuiTabBar::ImGuiTabBar()
+ {
+-    memset(this, 0, sizeof(*this));
++    memset(static_cast<void*>(this), 0, sizeof(*this));
+     CurrFrameVisible = PrevFrameVisible = -1;
+     LastTabItemIdx = -1;
+ }

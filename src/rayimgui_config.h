@@ -1,10 +1,5 @@
 #ifndef RAYIMGUI_CONFIG_H
 #define RAYIMGUI_CONFIG_H
-// Dear ImGui deliberately copies and clears its data structures bytewise.
-#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 8
-#pragma GCC diagnostic ignored "-Wclass-memaccess"
-#endif
-
 // These failures stay inside provider C++ boundaries, never OS callbacks.
 [[noreturn]] void rayimgui_assert_failed(const char* expression, const char* file, int line);
 #define IM_ASSERT(expr)                                                                \

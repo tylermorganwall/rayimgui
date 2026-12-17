@@ -41,12 +41,12 @@
     ],
     "patched_files": {
       "backends/imgui_impl_opengl3.cpp": "82a74e1c77ed2438ece31f767e46f1c1217978e81fc7d134f7d820d22b1ec9b6",
-      "imgui.h": "53e3277d6888886d3f5575498e4514f495f25d0873a8e8ef34304cf9408ef693",
-      "imgui_internal.h": "ccb1e068ef33ab22a6aefede491bc78a5a33eb8ea99e06cf417850d5ead97def",
-      "imgui.cpp": "1048f67ea256b37ff958dcf58d63f3d8779a484221dd245cb0c029a3b651dec9",
-      "imgui_draw.cpp": "6edde1e95bed6bc1d119b6d04e4ca0c7eb9a2150ab61fa69428e68b26454d449",
-      "imgui_tables.cpp": "b1625a8bc2a542e9800b8a798e2cbfd562e1fce65c0351d3d30adc05f1267c07",
-      "imgui_widgets.cpp": "0d3f099c68f38ec6cbb7813378795a0b78c59b9055215dc56a82b375de1c6729",
+      "imgui.h": "8a856b34d6da29e585d0d5c50372ca5a430404fa5b0b1fea6b965c15388b638f",
+      "imgui_internal.h": "dda44443208134684aa04e88e8bdb2eafea7b610c6963f6b3a93315d787d4457",
+      "imgui.cpp": "1bfa9a820a8ee02c9161e0b8c9c15a46ba6299a5c2e626d13da5d708b2099821",
+      "imgui_draw.cpp": "0d144b43ffa2b855b080c0183aa9070e3d8562925b6608c2ede45a874a604eee",
+      "imgui_tables.cpp": "96a66070841c69cd14c2cc680b9c1c96c602902955625329de40ab49970f1881",
+      "imgui_widgets.cpp": "417386608995ea6e77e70bcfa412bff127755b77a29894e30879e3296d710e0f",
       "imstb_textedit.h": "444415235de173b96d596fa0fef59e1ff43ea13f3c18ae8ce97fd1f8bffaef88",
       "imstb_truetype.h": "d9d9128cd31d26e6c94b2da46d01c46f35063bc2c604cc63b6317888eb380ca3",
       "backends/imgui_impl_glfw.cpp": "7d48dbde7cc8d0d65539e0683cabaeaa26d8100e30865dfc843a1a88542e788e"
