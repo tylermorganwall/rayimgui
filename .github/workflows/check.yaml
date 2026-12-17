@@ -13,7 +13,7 @@ jobs:
           - {os: ubuntu-latest, r: devel, compiler: clang}
           - {os: windows-latest, r: release, compiler: rtools}
           - {os: windows-latest, r: devel, compiler: rtools}
-          - {os: macos-14, r: release, compiler: clang}
+          - {os: macos-latest, r: release, compiler: clang}
           - {os: macos-15-intel, r: release, compiler: clang}
     runs-on: ${{ matrix.os }}
     env:
@@ -30,6 +30,9 @@ jobs:
       - name: Linux native prerequisites (CI, never package installation)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev xvfb clang
+      - name: Install PDF manual prerequisites on Linux release
+        if: matrix.compiler == 'gcc'
+        run: sudo apt-get install -y --no-install-recommends texlive-latex-extra texlive-fonts-recommended texlive-plain-generic
       - name: Clang toolchain
         if: matrix.compiler == 'clang' && runner.os == 'Linux'
         shell: bash
@@ -59,7 +62,11 @@ jobs:
         shell: bash
         run: |
           R CMD build .
-          R CMD check --as-cran rayimgui_*.tar.gz
+          args=(--as-cran)
+          if [[ "${{ matrix.compiler }}" != gcc ]]; then
+            args+=(--no-manual)
+          fi
+          R CMD check "${args[@]}" rayimgui_*.tar.gz
       - name: Native backend compilation and headless core
         shell: bash
         env:
