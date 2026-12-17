@@ -5,5 +5,5 @@ OBJECTS = @objects@
 
 include objects.mk
 
-cocoa_host.o: cocoa_host.m
+cocoa_host.o: cocoa/cocoa_host.m
 	$(OBJC) $(ALL_CPPFLAGS) $(OBJCFLAGS) $(CPICFLAGS) $(C_VISIBILITY) -c $< -o $@

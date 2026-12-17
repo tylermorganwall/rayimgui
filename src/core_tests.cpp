@@ -1443,8 +1443,13 @@ int core_tests(char* message, size_t capacity) {
       CHECK(a->step(h, &result, &e) == 0);
       CHECK(bool(picker.flags & RAYIMGUI_CHANGED) == confirm);
       CHECK(bool(picker.flags & RAYIMGUI_COMMIT) == confirm);
-      CHECK(std::string(picker.path) ==
-            (confirm ? (directory / "map.png").string() : original));
+      if (confirm) {
+        const auto selected = std::filesystem::path(picker.path);
+        CHECK(selected.is_absolute());
+        CHECK(std::filesystem::equivalent(selected, directory / "map.png"));
+      } else {
+        CHECK(std::string(picker.path) == original);
+      }
       CHECK(a->step(h, &result, &e) == 0);
       CHECK(!(picker.flags & RAYIMGUI_CHANGED));
       CHECK(a->close(&h, &e) == 0);
