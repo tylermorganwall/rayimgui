@@ -1283,16 +1283,29 @@ int core_tests(char* message, size_t capacity, const char* fixture_path) {
     for (int frame = 0; frame < 3; ++frame) {
       CHECK(a->step(h, &result, &e) == 0);
     }
-    auto click = [&](ImVec2 position) {
+    auto click = [&](ImVec2 position, bool idle_frame = true) {
       ImGui::GetIO().AddMousePosEvent(position.x, position.y);
       CHECK(a->step(h, &result, &e) == 0);
       ImGui::GetIO().AddMouseButtonEvent(0, true);
       CHECK(a->step(h, &result, &e) == 0);
       ImGui::GetIO().AddMouseButtonEvent(0, false);
       CHECK(a->step(h, &result, &e) == 0);
-      CHECK(a->step(h, &result, &e) == 0);
+      if (idle_frame) {
+        CHECK(a->step(h, &result, &e) == 0);
+      }
     };
-    click(editor.text_at);
+    // Cocoa needs the routing decision before the next event poll. Test the
+    // same end-of-frame signal even on hosts without an accelerated display.
+    bool accepts_text = false;
+    auto& platform = ImGui::GetPlatformIO();
+    platform.Platform_ImeUserData = &accepts_text;
+    platform.Platform_SetImeDataFn =
+        [](ImGuiContext*, ImGuiViewport*, ImGuiPlatformImeData* data) {
+          auto* active = static_cast<bool*>(ImGui::GetPlatformIO().Platform_ImeUserData);
+          *active = data->WantVisible;
+        };
+    click(editor.text_at, false);
+    CHECK(accepts_text);
     ImGui::GetIO().AddKeyEvent(ImGuiKey_F, true);
     ImGui::GetIO().AddInputCharactersUTF8("af");
     CHECK(a->step(h, &result, &e) == 0);
@@ -1335,6 +1348,9 @@ int core_tests(char* message, size_t capacity, const char* fixture_path) {
     click(editor.fast_at);
     CHECK(editor.fast == 1);
     click(ImVec2(350, 300));
+    CHECK(!accepts_text);
+    platform.Platform_SetImeDataFn = nullptr;
+    platform.Platform_ImeUserData = nullptr;
     ImGui::GetIO().AddKeyEvent(ImGuiKey_F, true);
     CHECK(a->step(h, &result, &e) == 0);
     CHECK(editor.input.keyboard_available &&

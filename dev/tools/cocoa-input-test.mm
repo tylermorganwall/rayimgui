@@ -1,4 +1,5 @@
 // Developer-only native event test. Compile outside the package, load from R.
+#define GL_SILENCE_DEPRECATION
 #import <Cocoa/Cocoa.h>
 #import <objc/runtime.h>
 #define R_NO_REMAP
@@ -119,6 +120,20 @@ extern "C" SEXP cocoa_input_test() {
   bool interactiveChecked = false;
   @autoreleasepool {
     [NSApplication sharedApplication];
+    // Check AppKit directly. Virtual machines can have an Aqua session
+    // without the accelerated core profile required by GLFW.
+    NSOpenGLPixelFormatAttribute attrs[] = {
+        NSOpenGLPFAAccelerated, NSOpenGLPFADoubleBuffer, NSOpenGLPFAOpenGLProfile,
+        NSOpenGLProfileVersion3_2Core, 0};
+    NSOpenGLPixelFormat* format = [[NSOpenGLPixelFormat alloc] initWithAttributes:attrs];
+    NSOpenGLContext* probe = format ? [[NSOpenGLContext alloc] initWithFormat:format
+                                                                shareContext:nil] : nil;
+    [format release];
+    if (!probe) {
+      Rprintf("SKIP: AppKit has no accelerated OpenGL 3.2 core context on this host.\n");
+      return Rf_ScalarLogical(0);
+    }
+    [probe release];
     const auto original = [NSApp activationPolicy];
     // Match an RStudio/terminal child process which has no application UI.
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];

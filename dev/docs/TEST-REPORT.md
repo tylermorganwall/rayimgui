@@ -5,7 +5,10 @@
 The Cocoa backend now updates text routing at the end of the frame that
 activates a field. The test types immediately after releasing the mouse,
 checks for a focused native content view and active ImGui text field, and
-returns to the viewport to verify shortcut routing. A graphical test log must
+returns to the viewport to verify shortcut routing. The headless suite checks the ImGui text routing decision immediately after
+the click. Before running the native test, the harness asks AppKit for the
+accelerated OpenGL 3.2 core context that GLFW requires. Missing acceleration
+is reported as a skip and fails strict runs. A graphical test log must
 include `PASS: Cocoa click` to count as interactive evidence. Follow the
 [GUI checklist](GUI-CHECKLIST.md) for a strict run.
 
