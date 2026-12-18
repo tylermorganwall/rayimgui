@@ -1,16 +1,20 @@
-# R CMD check may return success even when it reports a warning.
+# R CMD check can return success on warnings. Check the summary because
+# individual checks can include a timing field before their result.
 log <- readLines("rayimgui.Rcheck/00check.log", warn = FALSE)
-warnings <- grep("\\.\\.\\. WARNING$", log)
-if (!length(warnings)) {
+status <- grep("^Status: ", log, value = TRUE)
+stopifnot(length(status) == 1L)
+if (grepl("^Status: (OK|[0-9]+ NOTEs?)$", status)) {
   quit(status = 0L)
 }
 
-# This one incoming warning is expected only while testing an unpublished
-# glfwr checkout. Never allow it in a CRAN-only release check.
-if (Sys.getenv("GLFWR_PUBLISHED") == "false" && length(warnings) == 1L &&
-    startsWith(log[warnings], "* checking CRAN incoming feasibility")) {
-  end <- which(startsWith(log, "* checking ") & seq_along(log) > warnings)[1L]
-  details <- trimws(log[seq.int(warnings + 1L, end - 1L)])
+# The development build can use glfwr before its release. Only allow the
+# exact missing-dependency warning, never a second warning or an error.
+incoming <- which(startsWith(log, "* checking CRAN incoming feasibility"))
+if (Sys.getenv("GLFWR_PUBLISHED") == "false" &&
+    grepl("^Status: 1 WARNING(, [0-9]+ NOTEs?)?$", status) &&
+    length(incoming) == 1L && endsWith(log[incoming], "WARNING")) {
+  end <- which(startsWith(log, "* checking ") & seq_along(log) > incoming)[1L]
+  details <- trimws(log[seq.int(incoming + 1L, end - 1L)])
   details <- details[nzchar(details) & !startsWith(details, "Maintainer:")]
   expected <- c(
     "New submission",
@@ -22,4 +26,4 @@ if (Sys.getenv("GLFWR_PUBLISHED") == "false" && length(warnings) == 1L &&
     quit(status = 0L)
   }
 }
-stop("Unexpected R CMD check warning. See rayimgui.Rcheck/00check.log")
+stop("Unexpected R CMD check result. See rayimgui.Rcheck/00check.log")
