@@ -54,7 +54,6 @@ inputs <- c(
   "tools",
   "cleanup",
   "cleanup.win",
-  "cleanup.R",
   "R",
   "src",
   "inst",
@@ -83,12 +82,11 @@ cat(
   file = file.path(provider, "src", "rayimgui_config.h"),
   append = TRUE
 )
-Sys.setenv(R_MAKEVARS_USER = makevars)
+Sys.setenv(R_MAKEVARS_USER = makevars, RAYIMGUI_GUI = "none")
 run(c(
   "CMD",
   "INSTALL",
   "--preclean",
-  "--configure-args=--with-gui=none",
   paste0("--library=", shQuote(lib)),
   shQuote(provider)
 ))

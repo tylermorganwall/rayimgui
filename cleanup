@@ -1,2 +1,2 @@
 #!/bin/sh
-exec "${R_HOME}/bin/Rscript" --vanilla ./cleanup.R
+exec "${R_HOME}/bin/Rscript" --vanilla ./tools/cleanup.R

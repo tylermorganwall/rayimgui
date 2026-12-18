@@ -265,7 +265,17 @@ public:
                                 : "OpenGL3 device object creation failed");
     glfw->glfwSetWindowUserPointer(window, this);
     glfw->glfwSetKeyCallback(window, key);
-#ifndef __APPLE__
+#ifdef __APPLE__
+    // EndFrame reports the active text field before the next Cocoa event.
+    // Sampling WantTextInput before NewFrame lags the click by one poll.
+    auto& platform_io = ImGui::GetPlatformIO();
+    platform_io.Platform_ImeUserData = window;
+    platform_io.Platform_SetImeDataFn =
+        [](ImGuiContext*, ImGuiViewport*, ImGuiPlatformImeData* data) {
+          auto* target = static_cast<GLFWwindow*>(ImGui::GetPlatformIO().Platform_ImeUserData);
+          glfw->glfwSetCharCallback(target, data->WantVisible ? character : nullptr);
+        };
+#else
     glfw->glfwSetCharCallback(window, character);
 #endif
     glfw->glfwSetMouseButtonCallback(window, button);
@@ -285,11 +295,6 @@ public:
   // Replay queued OS events on the execution thread before starting the frame.
   void begin() override {
     enter_context();
-    // Cocoa's text system (including press-and-hold accents) belongs only
-    // to text editors. Movement keys still reach the key callback.
-#ifdef __APPLE__
-    glfw->glfwSetCharCallback(window, ImGui::GetIO().WantTextInput ? character : nullptr);
-#endif
     glfw->glfwPollEvents();
     require(!overflow,
             RAYIMGUI_LIMIT,
@@ -439,6 +444,11 @@ public:
   }
   void shutdown() noexcept override {
     if (window) {
+#ifdef __APPLE__
+      auto& platform_io = ImGui::GetPlatformIO();
+      platform_io.Platform_SetImeDataFn = nullptr;
+      platform_io.Platform_ImeUserData = nullptr;
+#endif
       enter_context();
       if (renderer) {
         try {
