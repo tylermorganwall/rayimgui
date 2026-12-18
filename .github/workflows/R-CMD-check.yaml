@@ -46,9 +46,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev
 
+      - name: Select the glfwr dependency
+        id: glfwr
+        shell: Rscript {0}
+        run: source(".github/glfwr.R")
+
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck, github::tylermorganwall/glfwr
+          extra-packages: any::rcmdcheck, ${{ steps.glfwr.outputs.ref }}
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2

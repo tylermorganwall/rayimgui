@@ -709,7 +709,7 @@ static int32_t workspace_draw(const rayimgui_api_v1* api, uint64_t session, void
   return RAYIMGUI_OK;
 }
 
-int core_tests(char* message, size_t capacity) {
+int core_tests(char* message, size_t capacity, const char* fixture_path) {
   int checks = 0;
   uint64_t h = 0;
   const auto* a = api();
@@ -1402,10 +1402,7 @@ int core_tests(char* message, size_t capacity) {
     }
     // Exercise the browser through real clicks. Cancel leaves the path intact;
     // Open writes an absolute path and commits once. No OS dialog is required.
-    const auto directory =
-        std::filesystem::temp_directory_path() /
-        ("rayimgui-picker-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto directory = std::filesystem::absolute(picker_path(fixture_path));
     CHECK(std::filesystem::create_directory(directory));
     struct RemovePickerFiles {
       std::filesystem::path path;
@@ -1418,7 +1415,8 @@ int core_tests(char* message, size_t capacity) {
     for (bool confirm : {false, true}) {
       CHECK(a->open(&desc, &h, &e) == 0);
       FilePickerInput picker;
-      const auto original = (directory / "original.png").string();
+      const auto utf8 = (directory / "original.png").u8string();
+      const std::string original(utf8.begin(), utf8.end());
       std::snprintf(picker.path, sizeof(picker.path), "%s", original.c_str());
       rayimgui_callback_v1 picker_cb{sizeof(picker_cb), 1, file_picker_draw, &picker};
       uint64_t picker_id = 0;
@@ -1444,7 +1442,7 @@ int core_tests(char* message, size_t capacity) {
       CHECK(bool(picker.flags & RAYIMGUI_CHANGED) == confirm);
       CHECK(bool(picker.flags & RAYIMGUI_COMMIT) == confirm);
       if (confirm) {
-        const auto selected = std::filesystem::path(picker.path);
+        const auto selected = picker_path(picker.path);
         CHECK(selected.is_absolute());
         CHECK(std::filesystem::equivalent(selected, directory / "map.png"));
       } else {

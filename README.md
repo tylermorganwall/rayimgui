@@ -1,55 +1,53 @@
 # rayimgui
 
-An optional native editor service for R packages. The provider builds Dear ImGui and ImGuizmo,
-uses the shared GLFW runtime from glfwr, and exposes a small C protocol. Consumers can
-compile with only a copied protocol header, then discover the provider at
-runtime. Installing rayimgui later requires no consumer rebuild.
+Display images, edit numeric values and manipulate 3D transforms in an R
+session. The editor uses Dear ImGui and ImGuizmo. Packages that share the
+GLFW runtime through glfwr can keep their own windows and graphics contexts
+open when an editor session closes.
 
 ## Installation
 
-Install rayimgui from GitHub. `remotes` also installs its `glfwr` dependency
-from GitHub.
-
-```r
-# install.packages("remotes")
-remotes::install_github("tylermorganwall/rayimgui")
-```
-
-To install the GLFW provider on its own, run
-`remotes::install_github("tylermorganwall/glfwr")` in R.
-
-If you have both source repositories checked out side by side, run these
-commands from the rayimgui directory.
+For a source checkout, install glfwr first. If it is unavailable from CRAN,
+install the two source trees side by side from their parent directory.
 
 ```sh
-R CMD INSTALL ../glfwr
-R CMD INSTALL .
+R CMD INSTALL glfwr
+R CMD INSTALL rayimgui
 ```
 
-Build with `R CMD INSTALL --configure-args=--with-gui=glfw .` for the native
-backend, or `--with-gui=none` for a headless package. The default `auto` reports
-its selected backend. Linux supports X11/XWayland, Windows Win32, and macOS
-Cocoa with OpenGL. Apple has deprecated OpenGL; the private backend interface
-allows a future implementation using a different graphics API.
+The default build selects a native backend when the installed glfwr supplies
+one and the OpenGL development headers are available. Linux uses X11 or
+XWayland, macOS uses Cocoa, and Windows uses Win32. The native editor requires
+OpenGL 3.2. Set the environment variable `RAYIMGUI_GUI` to `glfw` to require
+native support or `none` for a headless build. The default is `auto`.
 
-## Demo
+## Try the editor
 
 ```r
 rayimgui::build_info()
-rayimgui::capabilities()                 # Does not open a display
 rayimgui::demo_editor(headless = TRUE, frames = 3L)
-if (interactive()) rayimgui::demo_editor()
+if (interactive() && rayimgui::capabilities(probe = TRUE)$runtime_usable) {
+  rayimgui::demo_editor()
+}
 ```
 
-The demo displays a native CPU-generated image, transform gizmos, and scene,
-material, environment and render panels. The provider contains no pathtracer,
-scene graph, material engine, or geometry importer.
+The headless example runs three frames without a display. The interactive
+example first checks that the host can create a graphics context.
 
-**Development release: ABI 1.0 is not frozen and CRAN readiness is not claimed.**
-See the [test report](dev/docs/TEST-REPORT.md),
-[build guide](dev/docs/BUILD.md), [C ABI](dev/docs/ABI.md),
-[complete optional consumer](dev/consumer).
+## Using the C interface
 
-Development utilities are R scripts under `dev/tools/`; see [development setup](dev/README.md).
-Downstream integrations are maintained in their own repositories and use the
-public protocol headers. This package contains no application-specific adapters.
+The public function table uses ABI 1.12. Check the supported minor version,
+table size and capabilities before calling an optional function. Packages
+can use the installed headers with `LinkingTo` or ship a copy of the protocol
+and acquire the editor at runtime. Close each session before releasing its
+API handle.
+
+Read the installed guide for the callback and ownership rules.
+
+```r
+file.show(system.file("developer", "ABI.md", package = "rayimgui", mustWork = TRUE))
+```
+
+The [source repository](https://github.com/tylermorganwall/rayimgui)
+includes a complete consumer example in `dev/consumer` and platform checks
+in `dev/tools`.

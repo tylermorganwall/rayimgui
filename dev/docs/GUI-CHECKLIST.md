@@ -4,6 +4,16 @@ Record OS, architecture, R/frontend version, GPU/driver, date, and logs. A Linux
 Xvfb job is not evidence for macOS or Windows. Rscript lifecycle checks here do
 not complete RStudio, R.app, Rgui or terminal-R interactive checks.
 
+On macOS, use a foreground desktop and the installed native build. From the
+repository root, run the following in a terminal before the manual checks.
+
+```sh
+RAYIMGUI_REQUIRE_COCOA_INPUT=true Rscript --vanilla dev/tools/cocoa-input-test.R
+```
+
+The strict run fails if the process cannot obtain foreground activation.
+Record the click/type result separately from the hidden-window checks.
+
 - [ ] Terminal R: open, type, close, reopen; interrupt while idle and while dragging.
 - [ ] RStudio: preserve menus, application delegate, project working directory,
       plots/device behavior and keyboard shortcuts after close.

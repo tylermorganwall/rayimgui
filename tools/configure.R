@@ -134,18 +134,17 @@ for (key in names(values)) {
   make <- gsub(paste0("@", key, "@"), values[[key]], make, fixed = TRUE)
 }
 writeLines(make, target)
-writeLines(
-  c(
-    paste0("#define RAYIMGUI_NATIVE ", as.integer(native)),
-    paste0(
-      '#define RAYIMGUI_BACKEND "',
-      if (native) paste0("glfw-", platform) else "none",
-      '"'
-    ),
-    paste0('#define RAYIMGUI_CONFIGURE_CHOICE "', choice, '"')
+# Binary output keeps the generated header LF-terminated on Windows.
+header <- c(
+  paste0("#define RAYIMGUI_NATIVE ", as.integer(native)),
+  paste0(
+    '#define RAYIMGUI_BACKEND "',
+    if (native) paste0("glfw-", platform) else "none",
+    '"'
   ),
-  "src/build_config.h"
+  paste0('#define RAYIMGUI_CONFIGURE_CHOICE "', choice, '"')
 )
+writeBin(charToRaw(paste0(header, "\n", collapse = "")), "src/build_config.h")
 writeLines(
   c(paste0("src/", core), "src/rayimgui.so", "src/rayimgui.dll"),
   "src/build-products.txt"
@@ -153,5 +152,5 @@ writeLines(
 cat(
   "rayimgui: backend =",
   if (native) paste0("glfw-", platform) else "none",
-  "; ABI = 1.0 development; docking = TRUE; detached windows = FALSE\n"
+  "; docking = TRUE; detached windows = FALSE\n"
 )

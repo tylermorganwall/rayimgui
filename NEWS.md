@@ -1,10 +1,9 @@
-# rayimgui 0.0.18.9000
+# rayimgui 0.0.19
 
-## Other
-
-- Overall: The native editor uses the GLFW runtime provided by glfwr. Other
-  packages can share the same window system and keep their contexts open when
-  an editor session closes.
+* Share the GLFW runtime through glfwr. Other packages can keep their
+  windows and graphics contexts open when an editor session closes.
+* Install the C protocol guide with the package and report ABI 1.12.
+* Release the R references to closed API handles.
 
 # rayimgui 0.0.18
 

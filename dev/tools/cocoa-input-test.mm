@@ -24,6 +24,7 @@ struct State {
   char text[32]{};
   int32_t number = 2026, fast = 0;
   unsigned presses = 0;
+  bool textActive = false;
   rayimgui_texture_handle texture = 0;
   rayimgui_viewport_v1 viewport{sizeof(viewport)};
 };
@@ -57,6 +58,7 @@ static int32_t draw(const rayimgui_api_v1* api, uint64_t session, void* data,
   w.text = state.text;
   w.text_capacity = sizeof(state.text);
   DRAW();
+  state.textActive = (item.flags & RAYIMGUI_ACTIVE) != 0;
   w = widget(RAYIMGUI_INT, 3, "Year");
   w.integers = &state.number;
   w.count = 1;
@@ -82,11 +84,15 @@ static int32_t draw(const rayimgui_api_v1* api, uint64_t session, void* data,
   w.width = 200;
   w.height = 150;
   DRAW();
-  api->viewport(session, &state.viewport, error);
-  rayimgui_input_v1 input{sizeof(input)};
-  api->input(session, &input, error);
-  if (input.keys_pressed & RAYIMGUI_KEY_BIT(RAYIMGUI_KEY_F)) {
-    ++state.presses;
+  if (item.flags & RAYIMGUI_VISIBLE) {
+    rayimgui_input_v1 input{sizeof(input)};
+    int status = api->viewport(session, &state.viewport, error);
+    if (status) return status;
+    status = api->input(session, &input, error);
+    if (status) return status;
+    if (input.keys_pressed & RAYIMGUI_KEY_BIT(RAYIMGUI_KEY_F)) {
+      ++state.presses;
+    }
   }
   w = widget(RAYIMGUI_WINDOW_END, 0, "");
   DRAW();
@@ -171,7 +177,7 @@ extern "C" SEXP cocoa_input_test() {
       auto mouse = [&](NSEventType type, double x, double y) {
         NSEvent* event =
             [NSEvent mouseEventWithType:type
-                               location:NSMakePoint(x, 260 - y)
+                               location:NSMakePoint(x, NSHeight(window.contentView.bounds) - y)
                           modifierFlags:0
                               timestamp:[NSProcessInfo processInfo].systemUptime
                            windowNumber:window.windowNumber
@@ -200,7 +206,8 @@ extern "C" SEXP cocoa_input_test() {
                 charactersIgnoringModifiers:text
                                   isARepeat:NO
                                     keyCode:code];
-        [NSApp sendEvent:event];
+        // GLFW drains the AppKit queue and establishes the current event.
+        [NSApp postEvent:event atStart:NO];
         frame();
       };
       for (int i = 0; i < 4; ++i) {
@@ -213,11 +220,17 @@ extern "C" SEXP cocoa_input_test() {
       [other setReleasedWhenClosed:NO];
       [other makeKeyAndOrderFront:nil];
       click(320, 80);
-      for (int i = 0; i < 50 && ![NSApp isActive]; ++i) {
+      for (int i = 0; i < 50; ++i) {
+        if ([NSApp isActive] && [window isKeyWindow] && step.focused) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         frame();
       }
-      interactiveChecked = [NSApp isActive] && [window isKeyWindow] && step.focused;
+      interactiveChecked = [NSApp isActive];
+      if (interactiveChecked) {
+        check([window isKeyWindow] && step.focused, "Click did not focus the GLFW window");
+        check(window.firstResponder == window.contentView,
+              "GLFW content view did not become first responder");
+      }
       // Test Cocoa's viewport text policy even on a runner denied activation.
       NSEvent* held = [NSEvent keyEventWithType:NSEventTypeKeyDown
                                        location:NSZeroPoint
@@ -241,9 +254,14 @@ extern "C" SEXP cocoa_input_test() {
         key(@"f", 3, false);
         check(state.presses == 1, "F did not reach viewport input");
         check(!state.text[0], "Viewport shortcut typed into text editor");
-        click(50, 36);
+        // No idle frame between releasing the mouse and typing the first key.
+        mouse(NSEventTypeMouseMoved, 50, 36);
+        mouse(NSEventTypeLeftMouseDown, 50, 36);
+        mouse(NSEventTypeLeftMouseUp, 50, 36);
+        check(state.textActive, "Click missed the ImGui text field");
         key(@"a", 0, true);
         key(@"a", 0, false);
+        check(interpretations > 0, "Cocoa did not interpret the first text key");
         check(std::strcmp(state.text, "a") == 0,
               "Click then type did not edit text field");
         key(@"f", 3, true);
@@ -259,6 +277,13 @@ extern "C" SEXP cocoa_input_test() {
         check(state.number > 2026, "Numeric date field did not drag");
         click(16, 81);
         check(state.fast == 1, "Fast checkbox did not toggle");
+        click(320, 80);
+        const auto before = interpretations;
+        key(@"f", 3, true);
+        key(@"f", 3, false);
+        check(interpretations == before && state.presses == 2 &&
+                  std::strcmp(state.text, "af") == 0,
+              "Viewport shortcut entered text input after leaving the editor");
       } else {
         Rprintf(
             "SKIP: runner denied foreground activation; native click/type checks require an interactive desktop.\n");
@@ -295,5 +320,8 @@ extern "C" SEXP cocoa_input_test() {
   }
   Rprintf(
       "PASS: hidden/visible activation policy, restoration, host preferences, and movement text suppression\n");
+  if (interactiveChecked) {
+    Rprintf("PASS: Cocoa click, immediate text entry, viewport shortcuts, drag and toggle\n");
+  }
   return Rf_ScalarLogical(interactiveChecked);
 }

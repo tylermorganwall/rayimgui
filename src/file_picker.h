@@ -1,7 +1,7 @@
 #ifndef RAYIMGUI_FILE_PICKER_H
 #define RAYIMGUI_FILE_PICKER_H
 
-static std::filesystem::path picker_path(const std::string& bytes) {
+std::filesystem::path picker_path(const std::string& bytes) {
 #ifdef __cpp_char8_t
   return std::filesystem::path(std::u8string(bytes.begin(), bytes.end()));
 #else

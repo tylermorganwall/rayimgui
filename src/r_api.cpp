@@ -190,9 +190,14 @@ static SEXP probe(void) {
   return result;
 }
 
-static SEXP test_core(void) {
+static SEXP test_core(SEXP fixture_path) {
+  if (TYPEOF(fixture_path) != STRSXP || XLENGTH(fixture_path) != 1 ||
+      STRING_ELT(fixture_path, 0) == NA_STRING) {
+    Rf_error("Expected a file picker fixture path");
+  }
+  const char* path = Rf_translateCharUTF8(STRING_ELT(fixture_path, 0));
   char message[512]{};
-  int count = rayimgui::core_tests(message, sizeof(message));
+  int count = rayimgui::core_tests(message, sizeof(message), path);
   if (count < 0) {
     Rf_error("Native core tests: %s", message);
   }
@@ -237,7 +242,7 @@ void attribute_visible R_init_rayimgui(DllInfo* dll) {
       {"rayimgui_info", (DL_FUNC)&info, 0},
       {"rayimgui_demo", (DL_FUNC)&demo, 3},
       {"rayimgui_probe", (DL_FUNC)&probe, 0},
-      {"rayimgui_test_core", (DL_FUNC)&test_core, 0},
+      {"rayimgui_test_core", (DL_FUNC)&test_core, 1},
       {"rayimgui_test_native", (DL_FUNC)&test_native, 0},
       {nullptr, nullptr, 0}};
   rayimgui::glfw = glfwr_api_get_v1();

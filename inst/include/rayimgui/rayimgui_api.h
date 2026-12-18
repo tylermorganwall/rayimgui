@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 Tyler Morgan-Wall. MIT license; see LICENSE.protocol.
- * Pure C protocol. This development ABI is not yet frozen for production.
+ * Pure C protocol. Minor versions extend the existing table prefix.
  * Complete phase/ownership rules: installed developer/ABI.md.
  */
 #ifndef RAYIMGUI_API_H

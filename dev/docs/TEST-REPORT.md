@@ -1,5 +1,14 @@
 # Standalone provider validation
 
+## Cocoa input regression
+
+The Cocoa backend now updates text routing at the end of the frame that
+activates a field. The test types immediately after releasing the mouse,
+checks for a focused native content view and active ImGui text field, and
+returns to the viewport to verify shortcut routing. A graphical test log must
+include `PASS: Cocoa click` to count as interactive evidence. Follow the
+[GUI checklist](GUI-CHECKLIST.md) for a strict run.
+
 ## R tooling migration (2026-09-16)
 
 The R vendor importer and unified-patch applier reproduced the recorded sources

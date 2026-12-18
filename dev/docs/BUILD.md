@@ -7,7 +7,9 @@ R CMD INSTALL --configure-args=--with-gui=glfw .
 R CMD INSTALL --configure-args=--with-gui=none .
 ```
 
-`RAYIMGUI_GUI` supplies the same choice, useful for checks and CI. Explicit GLFW
+On Windows use the environment variable `RAYIMGUI_GUI` with `auto`, `glfw` or
+`none`. It also works on Unix, where explicit configure arguments take
+precedence. Explicit GLFW
 fails on missing prerequisites. Auto chooses none only for detected missing
 prerequisites; compiler/linker failures remain failures. DISPLAY is never used
 to choose a build. A native build on a machine without a usable display is
@@ -83,9 +85,9 @@ ordinary examples or for users installing binary packages.
 
 Cleanup uses only the generated product list and known configuration files.
 It preserves all source inputs. Test another R CMD build after installation.
-The source tarball is the submission candidate, but this development version
-is not ready for submission. Check current name availability again before
-submission; names are not reserved by this check.
+For a release, run the provider-and-consumer workflow manually with
+`cran_only` enabled. This requires glfwr from CRAN and checks the source
+archive with incoming checks enabled. Inspect the full logs before submission.
 
 ## Reference review (2026-09-15)
 

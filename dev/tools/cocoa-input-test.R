@@ -24,13 +24,36 @@ with_work(function(work) {
     PKG_LIBS = "-framework Cocoa"
   )
   run(r, c("CMD", "SHLIB", "input.mm"), wd = work, env = env)
+  # A build-only runner may have no Aqua session. Compile the harness even
+  # there, but never report its interactive checks as having passed.
+  strict <- identical(Sys.getenv("RAYIMGUI_REQUIRE_COCOA_INPUT"), "true")
+  uid <- run("/usr/bin/id", "-u", echo = FALSE)$stdout
+  desktop <- run(
+    "/bin/launchctl",
+    c("print", paste0("gui/", trimws(uid))),
+    echo = FALSE,
+    error_on_status = FALSE
+  )
+  if (desktop$status != 0L) {
+    if (strict) stop("Cocoa input requires an Aqua session")
+    message("SKIP: no Aqua session for the Cocoa input test")
+    return(invisible(NULL))
+  }
+  writeLines(
+    c(
+      'library(rayimgui)',
+      'dyn.load("input.so")',
+      'interactive_checked <- .Call("cocoa_input_test")',
+      'if (identical(Sys.getenv("RAYIMGUI_REQUIRE_COCOA_INPUT"), "true")) {',
+      '  stopifnot(isTRUE(interactive_checked))',
+      '}'
+    ),
+    file.path(work, "test.R")
+  )
   run(
     file.path(R.home("bin"), "Rscript"),
-    c(
-      "--vanilla",
-      "-e",
-      'library(rayimgui); dyn.load("input.so"); invisible(.Call("cocoa_input_test"))'
-    ),
-    wd = work
+    c("--vanilla", "test.R"),
+    wd = work,
+    timeout = 60
   )
 })
