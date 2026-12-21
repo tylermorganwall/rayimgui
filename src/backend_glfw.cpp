@@ -1,5 +1,6 @@
 #include "internal.h"
 #include "glfw_runtime.h"
+#include "glfw_clipboard.h"
 #include "backends/imgui_impl_opengl3.h"
 #include "renderer_diagnostics.h"
 #ifdef __APPLE__
@@ -265,6 +266,7 @@ public:
                                 : "OpenGL3 device object creation failed");
     glfw->glfwSetWindowUserPointer(window, this);
     glfw->glfwSetKeyCallback(window, key);
+    install_clipboard(window);
 #ifdef __APPLE__
     // EndFrame reports the active text field before the next Cocoa event.
     // Sampling WantTextInput before NewFrame lags the click by one poll.
@@ -444,6 +446,7 @@ public:
   }
   void shutdown() noexcept override {
     if (window) {
+      remove_clipboard();
 #ifdef __APPLE__
       auto& platform_io = ImGui::GetPlatformIO();
       platform_io.Platform_SetImeDataFn = nullptr;
