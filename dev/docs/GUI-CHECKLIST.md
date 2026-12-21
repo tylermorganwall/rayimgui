@@ -29,8 +29,23 @@ Record the click/type result separately from the hidden-window checks.
 - [ ] Simulated renderer failure and partial initialization clean up; next open works.
 - [ ] Close, release handle, unload consumer/provider, reload, and use again.
 - [ ] No imgui.ini, log files, changed working directory or shell launches.
+- [ ] Copy selected UTF-8 text to another application and paste different text
+      back with Command+C/V on macOS or Ctrl+C/V on Windows and X11. Repeat
+      after closing and reopening the editor.
 
-The custom platform adapter currently lacks system clipboard and full IME
-placement support. These are explicit remaining native usability tasks.
+Full IME placement support remains a native usability task.
 Limit runs with `demo_editor(frames=600L)` and use a separate process timeout for
 automated smoke tests. Do not run interactive sessions in normal CRAN checks.
+
+## Clipboard regression test
+
+From the repository root in Bash, set `GLFWR_INCLUDE` to glfwr's installed
+include directory. This test uses a fake clipboard and requires no display.
+It checks both shortcut conventions and callback cleanup across contexts.
+
+```sh
+c++ -std=c++17 -Isrc -Isrc/vendor/imgui -I"$GLFWR_INCLUDE" \
+  -DIMGUI_USER_CONFIG='"rayimgui_config.h"' dev/tools/clipboard-test.cpp \
+  src/vendor/imgui/imgui{,_draw,_tables,_widgets}.cpp -o clipboard-test
+./clipboard-test
+```
