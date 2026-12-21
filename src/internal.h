@@ -4,6 +4,7 @@
 #include "build_config.h"
 #include "imgui.h"
 #include <chrono>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
@@ -62,6 +63,7 @@ struct Scope {
   uint32_t kind;
   bool active;
 };
+std::filesystem::path picker_path(const std::string& bytes);
 struct FilePickerEntry {
   std::string name;
   bool directory = false;
@@ -106,7 +108,7 @@ int32_t error(rayimgui_error_v1*, int32_t, const char*) noexcept;
 void inject_failure(int32_t point);
 bool take_failure(int32_t point);
 void fault(int32_t point);
-int core_tests(char*, size_t);
+int core_tests(char*, size_t, const char* fixture_path);
 const Texture& test_texture(uint64_t session, uint64_t texture);
 struct Demo;
 Demo* demo_create();

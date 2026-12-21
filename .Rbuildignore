@@ -9,3 +9,8 @@
 ^src/build_config\.h$
 ^src/.*\.(o|so|dll)$
 ^dev$
+^src/build-products\.txt$
+^rayrender_scene(-1|2)?-assets$
+^rayrender_scene-scene\.rds$
+^rayrender_scene\.R$
+^watermask\.00000\.png$

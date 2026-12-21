@@ -32,6 +32,13 @@ acquire_api <- function(major = 1L) {
 #' @export
 release_api <- function(handle) {
   .Call(C_rayimgui_release, handle)
+  # All live pointers share one API table. Remove only this R wrapper.
+  for (i in seq_along(provider_state$handles)) {
+    if (identical(handle, provider_state$handles[[i]], extptr.as.ref = TRUE)) {
+      provider_state$handles[[i]] <- NULL
+      break
+    }
+  }
   invisible(NULL)
 }
 

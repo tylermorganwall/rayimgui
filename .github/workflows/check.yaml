@@ -1,8 +1,16 @@
 name: provider-and-consumer
 on:
   push:
+    branches: [main, master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      cran_only:
+        description: Require a published glfwr for release checks
+        type: boolean
+        default: true
+permissions:
+  contents: read
 jobs:
   check:
     strategy:
@@ -17,22 +25,27 @@ jobs:
           - {os: macos-15-intel, r: release, compiler: clang}
     runs-on: ${{ matrix.os }}
     env:
+      CRAN_ONLY: ${{ inputs.cran_only && 'true' || 'false' }}
       MAKEFLAGS: -j2
       RAYIMGUI_GUI: none
       _R_CHECK_FORCE_SUGGESTS_: "false"
       R_KEEP_PKG_SOURCE: yes
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+      - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-r@v2
         with:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
       - name: Linux native prerequisites (CI, never package installation)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev xvfb clang
-      - name: Install PDF manual prerequisites on Linux release
-        if: matrix.compiler == 'gcc'
-        run: sudo apt-get install -y --no-install-recommends texlive-latex-extra texlive-fonts-recommended texlive-plain-generic
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xauth libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxext-dev xvfb clang tidy devscripts
+      - name: Install PDF manual prerequisites on Linux R-devel
+        if: matrix.r == 'devel' && runner.os == 'Linux'
+        run: sudo apt-get install -y --no-install-recommends texlive-latex-extra texlive-fonts-recommended texlive-plain-generic texlive-fonts-extra
+      - name: Install shell checks for macOS
+        if: runner.os == 'macOS'
+        run: command -v checkbashisms || brew install checkbashisms
       - name: Clang toolchain
         if: matrix.compiler == 'clang' && runner.os == 'Linux'
         shell: bash
@@ -42,13 +55,26 @@ jobs:
       - name: Development script dependencies
         shell: Rscript {0}
         run: install.packages(c("jsonlite", "digest", "processx"))
-      - uses: actions/checkout@v4
+      - name: Select the glfwr dependency
+        id: glfwr
+        shell: Rscript {0}
+        run: source(".github/glfwr.R")
+      - uses: actions/checkout@v6
+        if: steps.glfwr.outputs.published == 'false'
         with:
-          repository: ${{ github.repository_owner }}/glfwr
+          repository: tylermorganwall/glfwr
           path: dev/glfwr
       - name: Install shared GLFW provider
         shell: bash
-        run: R CMD INSTALL --configure-args=--with-platform=native dev/glfwr
+        env:
+          GLFWR_PLATFORM: native
+        run: |
+          if [[ "${{ steps.glfwr.outputs.published }}" == true ]]; then
+            Rscript --vanilla -e 'install.packages("glfwr", repos = "https://cloud.r-project.org")'
+          else
+            R CMD INSTALL --configure-args=--with-platform=native dev/glfwr
+          fi
+          Rscript --vanilla -e 'stopifnot(glfwr::glfw_build_info()$platform != "null")'
       - name: Vendor and copied protocol integrity
         shell: bash
         run: |
@@ -62,11 +88,12 @@ jobs:
         shell: bash
         run: |
           R CMD build .
-          args=(--as-cran)
-          if [[ "${{ matrix.compiler }}" != gcc ]]; then
-            args+=(--no-manual)
+          if [[ "$RUNNER_OS" == Linux && "${{ matrix.r }}" == devel ]]; then
+            R CMD check --as-cran rayimgui_*.tar.gz
+          else
+            R CMD check --as-cran --no-manual rayimgui_*.tar.gz
           fi
-          R CMD check "${args[@]}" rayimgui_*.tar.gz
+          GLFWR_PUBLISHED=${{ steps.glfwr.outputs.published }} Rscript --vanilla .github/check-results.R
       - name: Native backend compilation and headless core
         shell: bash
         env:
@@ -74,17 +101,21 @@ jobs:
         run: |
           mkdir -p native-library
           R CMD INSTALL --preclean --library=native-library rayimgui_*.tar.gz
-          R_LIBS=native-library Rscript --vanilla tests/core.R
+          R_LIBS="$PWD/native-library" Rscript --vanilla tests/core.R
+      - name: Cocoa text input and host state
+        if: runner.os == 'macOS'
+        shell: bash
+        run: R_LIBS="$PWD/native-library" Rscript --vanilla dev/tools/cocoa-input-test.R
       - name: Native build without a display is classified as unavailable
         if: runner.os == 'Linux'
         shell: bash
-        run: env -u DISPLAY R_LIBS=native-library Rscript --vanilla -e 'stopifnot(rayimgui::build_info()$native, rayimgui::capabilities(TRUE)$status == 4L)'
+        run: env -u DISPLAY R_LIBS="$PWD/native-library" Rscript --vanilla -e 'stopifnot(rayimgui::build_info()$native, rayimgui::capabilities(TRUE)$status == 4L)'
       - name: Linux virtual-display native lifecycle (not other host frontends)
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          xvfb-run -a env R_LIBS=native-library Rscript --vanilla dev/tools/native-smoke.R
-          xvfb-run -a env R_LIBS=native-library Rscript --vanilla dev/tools/lifecycle-spike.R
+          xvfb-run -a env R_LIBS="$PWD/native-library" Rscript --vanilla dev/tools/native-smoke.R
+          xvfb-run -a env R_LIBS="$PWD/native-library" Rscript --vanilla dev/tools/lifecycle-spike.R
       - name: Address and undefined-behavior sanitizers
         if: runner.os == 'Linux' && matrix.compiler == 'clang'
         shell: bash

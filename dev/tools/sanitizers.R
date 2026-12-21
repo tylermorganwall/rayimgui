@@ -36,7 +36,7 @@ with_work(function(work) {
       '#include <cstdio>',
       'int main() {',
       '  rayimgui::initialize(); char message[512] = {};',
-      '  int checks = rayimgui::core_tests(message, sizeof(message));',
+      '  int checks = rayimgui::core_tests(message, sizeof(message), "picker fixture");',
       '  rayimgui::teardown();',
       '  if (checks < 0) { std::fprintf(stderr, "%s\\n", message); return 1; }',
       '  std::printf("PASS: %d core checks under ASan/UBSan\\n", checks); return 0;',

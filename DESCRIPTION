@@ -1,24 +1,27 @@
 Package: rayimgui
 Type: Package
 Title: Optional Native Editor Service for R Packages
-Version: 0.0.18
+Version: 0.0.19
 Authors@R: c(person("Tyler", "Morgan-Wall", email = "tylermw@gmail.com",
     role = c("aut", "cph", "cre"), comment = c(ORCID = "0000-0002-3131-3814")),
     person("Omar", "Cornut", role = c("ctb", "cph")),
-    person("Cedric", "Guillemet", role = c("ctb", "cph")))
-Description: Provides a native display and editor service through a versioned
-    'C' function table. 'Dear ImGui', 'ImGuizmo', and the shared 'GLFW'
-    library provided by 'glfwr' support image presentation, native controls,
-    and transform editing.
-    A separate headless backend supports automated testing. Downstream
-    packages can acquire the service at runtime without a link dependency.
+    person("Cedric", "Guillemet", role = c("ctb", "cph")),
+    person("Sean", "Barrett", role = c("ctb", "cph")),
+    person("Tristan", "Grimmer", role = c("ctb", "cph")),
+    person("The Khronos Group Inc.", role = "cph"))
+Description: Displays images and provides interactive controls for editing
+    positions, rotations and scales in native windows. A versioned 'C'
+    interface lets R packages use 'Dear ImGui' <https://github.com/ocornut/imgui>
+    and 'ImGuizmo' <https://github.com/CedricGuillemet/ImGuizmo> with the
+    shared 'GLFW' runtime provided by 'glfwr'.
+URL: https://github.com/tylermorganwall/rayimgui
+BugReports: https://github.com/tylermorganwall/rayimgui/issues
 License: MIT + file LICENSE
 Copyright: file inst/COPYRIGHTS
 Encoding: UTF-8
 Depends: R (>= 4.3.0)
 Imports: glfwr
 LinkingTo: glfwr
-Remotes: tylermorganwall/glfwr
 SystemRequirements: OpenGL 3.2 for the native editor (optional)
 NeedsCompilation: yes
-RoxygenNote: 8.0.0
+Config/roxygen2/version: 8.0.0

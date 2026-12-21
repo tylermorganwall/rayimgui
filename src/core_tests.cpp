@@ -709,7 +709,7 @@ static int32_t workspace_draw(const rayimgui_api_v1* api, uint64_t session, void
   return RAYIMGUI_OK;
 }
 
-int core_tests(char* message, size_t capacity) {
+int core_tests(char* message, size_t capacity, const char* fixture_path) {
   int checks = 0;
   uint64_t h = 0;
   const auto* a = api();
@@ -1283,16 +1283,29 @@ int core_tests(char* message, size_t capacity) {
     for (int frame = 0; frame < 3; ++frame) {
       CHECK(a->step(h, &result, &e) == 0);
     }
-    auto click = [&](ImVec2 position) {
+    auto click = [&](ImVec2 position, bool idle_frame = true) {
       ImGui::GetIO().AddMousePosEvent(position.x, position.y);
       CHECK(a->step(h, &result, &e) == 0);
       ImGui::GetIO().AddMouseButtonEvent(0, true);
       CHECK(a->step(h, &result, &e) == 0);
       ImGui::GetIO().AddMouseButtonEvent(0, false);
       CHECK(a->step(h, &result, &e) == 0);
-      CHECK(a->step(h, &result, &e) == 0);
+      if (idle_frame) {
+        CHECK(a->step(h, &result, &e) == 0);
+      }
     };
-    click(editor.text_at);
+    // Cocoa needs the routing decision before the next event poll. Test the
+    // same end-of-frame signal even on hosts without an accelerated display.
+    bool accepts_text = false;
+    auto& platform = ImGui::GetPlatformIO();
+    platform.Platform_ImeUserData = &accepts_text;
+    platform.Platform_SetImeDataFn =
+        [](ImGuiContext*, ImGuiViewport*, ImGuiPlatformImeData* data) {
+          auto* active = static_cast<bool*>(ImGui::GetPlatformIO().Platform_ImeUserData);
+          *active = data->WantVisible;
+        };
+    click(editor.text_at, false);
+    CHECK(accepts_text);
     ImGui::GetIO().AddKeyEvent(ImGuiKey_F, true);
     ImGui::GetIO().AddInputCharactersUTF8("af");
     CHECK(a->step(h, &result, &e) == 0);
@@ -1335,6 +1348,9 @@ int core_tests(char* message, size_t capacity) {
     click(editor.fast_at);
     CHECK(editor.fast == 1);
     click(ImVec2(350, 300));
+    CHECK(!accepts_text);
+    platform.Platform_SetImeDataFn = nullptr;
+    platform.Platform_ImeUserData = nullptr;
     ImGui::GetIO().AddKeyEvent(ImGuiKey_F, true);
     CHECK(a->step(h, &result, &e) == 0);
     CHECK(editor.input.keyboard_available &&
@@ -1402,10 +1418,7 @@ int core_tests(char* message, size_t capacity) {
     }
     // Exercise the browser through real clicks. Cancel leaves the path intact;
     // Open writes an absolute path and commits once. No OS dialog is required.
-    const auto directory =
-        std::filesystem::temp_directory_path() /
-        ("rayimgui-picker-" +
-         std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto directory = std::filesystem::absolute(picker_path(fixture_path));
     CHECK(std::filesystem::create_directory(directory));
     struct RemovePickerFiles {
       std::filesystem::path path;
@@ -1418,7 +1431,8 @@ int core_tests(char* message, size_t capacity) {
     for (bool confirm : {false, true}) {
       CHECK(a->open(&desc, &h, &e) == 0);
       FilePickerInput picker;
-      const auto original = (directory / "original.png").string();
+      const auto utf8 = (directory / "original.png").u8string();
+      const std::string original(utf8.begin(), utf8.end());
       std::snprintf(picker.path, sizeof(picker.path), "%s", original.c_str());
       rayimgui_callback_v1 picker_cb{sizeof(picker_cb), 1, file_picker_draw, &picker};
       uint64_t picker_id = 0;
@@ -1444,7 +1458,7 @@ int core_tests(char* message, size_t capacity) {
       CHECK(bool(picker.flags & RAYIMGUI_CHANGED) == confirm);
       CHECK(bool(picker.flags & RAYIMGUI_COMMIT) == confirm);
       if (confirm) {
-        const auto selected = std::filesystem::path(picker.path);
+        const auto selected = picker_path(picker.path);
         CHECK(selected.is_absolute());
         CHECK(std::filesystem::equivalent(selected, directory / "map.png"));
       } else {

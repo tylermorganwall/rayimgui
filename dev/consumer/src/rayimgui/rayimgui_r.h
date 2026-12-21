@@ -42,6 +42,7 @@ static inline int32_t rayimgui_api_from_R_v1(SEXP handle, uint32_t required_size
     RAYIMGUI_CHECK_MEMBER(event_push);
     RAYIMGUI_CHECK_MEMBER(event_poll);
     RAYIMGUI_CHECK_MEMBER(input);
+    RAYIMGUI_CHECK_MEMBER(window_input);
 #undef RAYIMGUI_CHECK_MEMBER
     *out = table;
   }
