@@ -81,6 +81,9 @@ jobs:
           Rscript --vanilla dev/tools/verify-vendor.R
           Rscript --vanilla dev/tools/regenerate-loader.R
           Rscript --vanilla dev/tools/sync-consumer.R --check
+      - name: Headless clipboard regression test
+        shell: bash
+        run: bash dev/tools/clipboard-test.sh
       - name: Independent optional consumer (separate R processes)
         shell: bash
         run: Rscript --vanilla dev/tools/optional-consumer.R

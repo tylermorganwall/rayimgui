@@ -39,13 +39,14 @@ automated smoke tests. Do not run interactive sessions in normal CRAN checks.
 
 ## Clipboard regression test
 
-From the repository root in Bash, set `GLFWR_INCLUDE` to glfwr's installed
-include directory. This test uses a fake clipboard and requires no display.
-It checks both shortcut conventions and callback cleanup across contexts.
+The provider-and-consumer workflow runs this test on every platform. With
+glfwr installed, run it from the repository root with R and its C++ compiler
+on PATH.
 
 ```sh
-c++ -std=c++17 -Isrc -Isrc/vendor/imgui -I"$GLFWR_INCLUDE" \
-  -DIMGUI_USER_CONFIG='"rayimgui_config.h"' dev/tools/clipboard-test.cpp \
-  src/vendor/imgui/imgui{,_draw,_tables,_widgets}.cpp -o clipboard-test
-./clipboard-test
+bash dev/tools/clipboard-test.sh
 ```
+
+The fake clipboard exercises both shortcut conventions and callback cleanup
+across contexts without a display. Cross-application copy and paste still
+requires the desktop check above.
